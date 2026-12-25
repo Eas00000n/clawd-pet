@@ -312,8 +312,6 @@ def draw_clawd(gr, x, y, p, legs):
     if not p.get('noarms'):                        # noarms：圖示小尺寸用，拿掉細手讓身體更大
         gr.px(x - 1, top + 3 + al, 2, 1, BODY); gr.px(x - 1, top + 4 + al, 2, 1, SH)
         gr.px(x + 15, top + 3 + ar, 2, 1, BODY); gr.px(x + 15, top + 4 + ar, 2, 1, SH)
-    if p.get('squash', 0) >= 2:                    # 壓很扁：往兩邊攤開（只變矮看起來像縮小，不像壓扁）
-        gr.px(x, top + 1, 1, h - 2, BODY); gr.px(x + 15, top + 1, 1, h - 2, SIDE); gr.px(x - 1, bot, 18, 1, SH)
     if p.get('grab'):                              # 爬出來：手往外伸、扒住地面
         gr.px(x - 2, top + 3 + al, 1, 1, BODY); gr.px(x + 17, top + 3 + ar, 1, 1, BODY)
     lx, ly, e = p.get('lx', 0), p.get('ly', 0), p.get('eyes', 'open')
@@ -634,12 +632,12 @@ def startle_pose(t):
     return {'eyes': 'wide'}
 
 
-# 跳躍：蹲 → 上升 → 最高點 → 下墜 → 落地（依衝擊速度壓扁 1～3 格）→ 回彈。速度都是「px／秒 ÷ DPI 倍率」
+# 跳躍：蹲 → 上升 → 最高點 → 下墜 → 落地（依衝擊速度壓扁 1～2 格）→ 回彈。速度都是「px／秒 ÷ DPI 倍率」
 CROUCH_T = 0.25                                    # 起跳前蹲幾秒
 AIR_FLOAT = 250                                    # 上下速度小於這個算「最高點」
-LAND_HARD, LAND_HARDER = 500, 1000                 # 落地速度超過多少壓 2 格／3 格（也才有灰塵和回彈）
+LAND_HARD = 1000                                   # 落地速度超過多少才壓 2 格、有灰塵和回彈（約從 190px 高掉下來）。平常跳上視窗約 535，要比它高
 LAND_STEP, PUFF_T = 0.08, 0.28                     # 壓扁每格維持幾秒、灰塵幾秒
-LAND_MAX = LAND_STEP * 4                           # 最長的落地動畫（壓 3 格）
+LAND_MAX = LAND_STEP * 4                           # 落地動畫（含灰塵）最長幾秒
 
 def crouch_pose(left, d):
     """起跳前還剩 left 秒：先縮一下，再蹲到底。d = 往哪邊跳"""
@@ -653,14 +651,14 @@ def air_pose(v):
     return {'eyes': 'wide', 'al': -1, 'ar': -1}
 
 def land_level(v):
-    return 3 if v > LAND_HARDER else (2 if v > LAND_HARD else 1)
+    return 2 if v > LAND_HARD else 1
 
 def land_len(lv):
     """落地動畫幾秒"""
     return 0.12 if lv < 2 else LAND_STEP * (lv + 1)
 
 def land_pose(t, lv):
-    """落地後第 t 秒，lv = 壓幾格（1 輕輕的，只扁一下；2、3 每 LAND_STEP 秒少扁一格，最後往上彈一下）"""
+    """落地後第 t 秒，lv = 壓幾格（1 輕輕的，只扁一下；2 每 LAND_STEP 秒少扁一格，最後往上彈一下）"""
     if t < 0 or t >= max(land_len(lv), PUFF_T if lv >= 2 else 0): return {}
     p = {'puff': round(t, 2)} if lv >= 2 and t < PUFF_T else {}
     if t >= land_len(lv): return p
@@ -1743,7 +1741,6 @@ class App:
     def land_overlay(self, p, now):
         """落地的壓扁、灰塵、回彈疊在現在的姿勢上（頭上的塔看頭頂的位置，會跟著一起下沉）"""
         t = now - self.squash_t
-        if self.air and self.land_lv >= 3 and t >= 0.05: return      # 重摔彈起來了：扁一下就好，等第二次落地再壓
         q = land_pose(t, self.land_lv)
         if self.reaction(now) or p.get('sit'): q.pop('eyes', None)   # 頭暈的 ×× 眼、打字的眼睛不要蓋掉
         if 'squash' in q: p.pop('stretch', None)
@@ -2128,13 +2125,12 @@ class App:
                 h, y, a, bb = land
                 self.fy = y
                 if self.vy > 1600 * f: self.react('dizzy', 2.2)
-                if self.vy > 500 * f:
+                if self.vy > LAND_HARD * f:
                     self.land_lv = land_level(self.vy / f); self.squash_t = now
                     self.vy = -self.vy * 0.25; self.vx *= 0.5
                 else:
                     self.vy = self.vx = 0; self.air = False
-                    if self.land_lv >= 3 and now - self.squash_t < 0.5: self.land_lv = 2; self.squash_t = now   # 重摔彈起來後的第二下
-                    elif now - self.squash_t >= land_len(self.land_lv): self.land_lv = 1; self.squash_t = now   # 上一下的動畫還在播就讓它播完
+                    if now - self.squash_t >= land_len(self.land_lv): self.land_lv = 1; self.squash_t = now   # 上一下的動畫還在播就讓它播完
                     self.beh = 'idle'; self.beh_until = now + 1.2
                     self.on = h; self.on_seg = (a, bb) if h else None
                     self.on_rect = win_rect(h) if h else None
@@ -2601,7 +2597,7 @@ NEW_POSES = [
     ({'eyes': 'happy', 'al': -3, 'ar': -3, 'legs': 3}, ()), ({'eyes': 'x', 'al': 1, 'ar': 1}, ()),
     # 跳躍：蹲、上升、最高點、下墜、重重落地、回彈；驚嚇彈高；夢泡泡（每種小東西）；踮腳
     (crouch_pose(0.05, 1), ()), (dict(air_pose(-500), hop=5), ()), (dict(air_pose(0), hop=7), ()), (dict(air_pose(500), hop=5), ()),
-    (land_pose(0.02, 3), ()), (land_pose(0.1, 2), ()), (land_pose(0.2, 2), ()), (startle_pose(0.12), (('bang', 0.4),)),
+    (land_pose(0.02, 2), ()), (land_pose(0.1, 2), ()), (land_pose(0.2, 2), ()), (startle_pose(0.12), (('bang', 0.4),)),
 ] + [({'sit': True, 'eyes': 'closed', 'dream': dream_value(k, 2.0)}, ()) for k in ITEM_KINDS] + [
     (dict({'eyes': 'open'}, **fidget_pose('tiptoe', 0.1)), ()),
 ]
@@ -3232,7 +3228,7 @@ if __name__ == '__main__':
                     for i in range(12): compose(dict({'eyes': 'open'}, **fidget_pose(k, i * 0.1)), 0.5, ())
                 app.idle_seen = 0
                 # 落地分級：每一級每一段都畫一遍，壓扁的格數不超過級數，演完要回到原樣
-                for v_, lv in ((200, 1), (700, 2), (1500, 3)):
+                for v_, lv in ((200, 1), (550, 1), (1200, 2), (1500, 2)):
                     if land_level(v_) != lv: fail(f'落地分級 {v_} -> {land_level(v_)}')
                     for i in range(20):
                         q = land_pose(i * 0.02, lv); compose(q, 0.5, ())
