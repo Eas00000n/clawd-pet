@@ -41,10 +41,6 @@ try:
     dwmapi = ctypes.windll.dwmapi          # 用來取得視窗真正的邊框、判斷視窗是否被系統隱藏
 except Exception:
     dwmapi = None
-try:
-    ctypes.windll.winmm.timeBeginPeriod(1) # 讓計時器精準到 1ms，不然 tkinter 會卡在約 64 FPS
-except Exception:
-    pass
 
 GWL_EXSTYLE = -20
 WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_EX_TOOLWINDOW = 0x80000, 0x20, 0x80
@@ -121,7 +117,7 @@ class HotkeyThread(threading.Thread):
     def __init__(self, vk):
         super().__init__(daemon=True)
         self.vk, self.tid, self.ok, self.pressed = vk, None, None, False
-        self.ready = threading.Event()
+        self.ready = threading.Event(); self.on_hit = None
 
     def run(self):
         self.tid = ctypes.windll.kernel32.GetCurrentThreadId()
@@ -134,7 +130,9 @@ class HotkeyThread(threading.Thread):
                 user32.UnregisterHotKey(None, 1); reg = False
         setreg(True); self.ready.set()
         while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            if msg.message == WM_HOTKEY: self.pressed = True
+            if msg.message == WM_HOTKEY:
+                self.pressed = True
+                if self.on_hit: self.on_hit()
             elif msg.message == WM_APP + 1: setreg(True)
             elif msg.message == WM_APP + 2: setreg(False)
         setreg(False)
@@ -333,10 +331,49 @@ def is_foreground(h):
     fg = _mu.GetForegroundWindow()
     return not (fg and _mu.GetAncestor(fg, 2) != _mu.GetAncestor(h, 2))   # GA_ROOT
 
-def timer_begin(): pass                  # 載入時就 timeBeginPeriod(1) 了（見上面）
+_period = False
+def timer_begin():
+    """用 Tk 的 after 排程時才需要：系統計時器調成 1ms，不然會卡在約 64 FPS"""
+    global _period
+    if not _period: _period = True; ctypes.windll.winmm.timeBeginPeriod(1)
 
 def timer_end():
-    ctypes.windll.winmm.timeEndPeriod(1)
+    global _period
+    if _period: _period = False; ctypes.windll.winmm.timeEndPeriod(1)
+
+class FrameTimer:
+    """高解析度等待計時器（Windows 10 1803 起）：不用 timeBeginPeriod 也準到約 0.5 ms；wait() 一直睡到時間到或有視窗訊息，
+    不會像 Tk 的 after 那樣在最後不到 1 ms 時空轉（Tcl 把等待時間捨去成 0 ms 一直重問）"""
+    def __init__(self):
+        k = self.k = ctypes.WinDLL('kernel32'); self.u = ctypes.WinDLL('user32')
+        k.CreateWaitableTimerExW.restype = ctypes.c_void_p
+        k.CreateWaitableTimerExW.argtypes = [ctypes.c_void_p, wt.LPCWSTR, wt.DWORD, wt.DWORD]
+        k.SetWaitableTimer.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.LONG, ctypes.c_void_p, ctypes.c_void_p, wt.BOOL]
+        self.u.MsgWaitForMultipleObjectsEx.argtypes = [wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.DWORD]
+        self.h = k.CreateWaitableTimerExW(None, None, 2, 0x1F0003)      # CREATE_WAITABLE_TIMER_HIGH_RESOLUTION
+        self.ok = bool(self.h); self.arr = (ctypes.c_void_p * 1)(self.h); self.due = ctypes.c_longlong(0); self.ref = ctypes.byref(self.due)
+    def arm(self, sec):
+        self.due.value = -max(1, int(sec * 1e7)); self.k.SetWaitableTimer(self.h, self.ref, 0, None, None, False)
+    def wake(self):
+        """馬上跑下一格（別的執行緒也能叫）"""
+        self.k.SetWaitableTimer(self.h, ctypes.byref(ctypes.c_longlong(-1)), 0, None, None, False)
+    def wait(self, ms=0xFFFFFFFF):
+        """True = 該跑下一格了"""
+        return self.u.MsgWaitForMultipleObjectsEx(1, self.arr, ms, 0x4FF, 4) == 0     # QS_ALLINPUT, MWMO_INPUTAVAILABLE
+
+class _DwmTiming(ctypes.Structure):
+    """DWM_TIMING_INFO：只用前面幾欄，後面的（全是影格計數）留空間就好"""
+    _pack_ = 1
+    _fields_ = [('cbSize', wt.UINT), ('rateRefresh', wt.UINT * 2), ('qpcRefreshPeriod', ctypes.c_ulonglong), ('rateCompose', wt.UINT * 2),
+                ('qpcVBlank', ctypes.c_ulonglong), ('rest', ctypes.c_ubyte * 256)]
+
+_qpf = ctypes.c_longlong(); ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(_qpf))
+def vblank():
+    """(最近一次螢幕更新的時間, 每次間隔)，單位秒、和 time.perf_counter() 同一個時鐘；問不到就 None。多螢幕時是主螢幕的"""
+    t = _DwmTiming(); t.cbSize = ctypes.sizeof(t)
+    if dwmapi is None or dwmapi.DwmGetCompositionTimingInfo(None, ctypes.byref(t)) != 0: return None
+    T = t.qpcRefreshPeriod / _qpf.value
+    return (t.qpcVBlank / _qpf.value, T) if 0.001 < T < 0.05 else None
 
 def simulate_key(vk):
     """自我測試用：模擬按一下 vk"""

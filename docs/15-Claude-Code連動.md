@@ -2,7 +2,7 @@
 
 ← [回到 CLAUDE.md](../CLAUDE.md)
 
-讓 Clawd 跟著 Claude Code 在做的事反應：寫程式時拿出小鍵盤、找東西時拿放大鏡、等你批准時招手；每個子代理是一隻小一號的 Clawd，像樂高一樣疊在頭上，各做各的事。
+讓 Clawd 跟著 Claude Code 在做的事反應：寫程式時拿出小鍵盤、找東西時拿放大鏡、等你批准時抓頭；每個子代理是一隻小一號的 Clawd，像樂高一樣疊在頭上，各做各的事。
 
 ## 架構
 
@@ -69,7 +69,7 @@ Mac 的狀態檔是 `~/.clawd_cc.json`，其他都一樣。
 | `PreToolUse`：Edit／Write／MultiEdit／NotebookEdit／Bash／PowerShell | `state=type` | 坐下拿小鍵盤打字（`typing_pose`） |
 | `PreToolUse`：Read／Grep／Glob | `state=search` | 拿放大鏡左右掃，眼睛跟著看（`lens`） |
 | `PostToolUseFailure`（非中斷） | `oops=現在` | 縮眼睛（`> <`）、冒一滴汗滑下臉（`oops`，`OOPS_DUR` 1.4 秒） |
-| `Notification`（`permission_prompt`、`elicitation_dialog`、`elicitation_url_dialog`、`agent_needs_input`） | `state=ask` | 看著游標，小跳一下、揮 3 下手，再舉著手等 `ASK_REST` 秒，重複；頭上黃色「?」（`ask`） |
+| `Notification`（`permission_prompt`、`elicitation_dialog`、`elicitation_url_dialog`、`agent_needs_input`） | `state=ask` | 看著游標，小跳一下、小幅度抓抓頭，再舉著手等 `ASK_REST` 秒，重複；頭上黃色「?」（`ask`） |
 | **有 `agent_id` 的** `PreToolUse`／`PostToolUseFailure` | 只改 `agents[agent_id]` 的 `state`／`ts`／`oops`（不存在就補一筆） | 那隻小 Clawd 打字／拿放大鏡／冒汗；大 Clawd 不動 |
 | `SubagentStart` | `agents` 加一筆；主代理 `state=idle`（`ask` 除外） | 新的小 Clawd 從上面掉下來疊上去，大 Clawd 被壓一下 |
 | `SubagentStop` | `agents` 刪掉這一筆（主代理 `ts` 不動） | 那隻揮手 → 往旁邊跳下去 → 落地「啵」消失，上面的往下補位 |
@@ -77,7 +77,7 @@ Mac 的狀態檔是 `~/.clawd_cc.json`，其他都一樣。
 | `SessionEnd` | 刪掉這個 session | 所有小 Clawd 揮手離開 |
 
 - `SubagentStart` 把主代理改回 idle：工作交給子代理了，主代理不是在等前景子代理，就是會接著做別的事（下一個工具事件會把狀態換回來）。不改的話，大 Clawd 會一直維持派出子代理前的動作。
-- `idle_prompt`（回完話閒置一陣子的提醒）**故意不算 ask**，不然每次回完話都會招手，太吵。
+- `idle_prompt`（回完話閒置一陣子的提醒）**故意不算 ask**，不然每次回完話都會抓頭，太吵。
 - 其他工具（WebFetch、Agent 等）的 PreToolUse 不訂閱，狀態維持上一個。
 - 使用者批准之後，下一個 PreToolUse 會把 `ask` 換成 `type`／`search`；拒絕的話等 `Stop` 或下一則訊息。
 
@@ -96,7 +96,7 @@ Mac 的狀態檔是 `~/.clawd_cc.json`，其他都一樣。
 
 | 種類 | 內容 | 什麼時候出現 |
 |---|---|---|
-| **換整個姿勢**（`cc_pose()`） | listen 抬頭、type 小鍵盤、search 放大鏡、ask 招手 | 站著、沒被拎、沒在播反應、沒有躲起來、不在空中、**不在無重力飄浮**時。桌寵模式接在 `step_pet()` 反應之後、`pick_behavior` 之前；跟隨模式的優先順序見[跟隨模式](04-跟隨模式.md) |
+| **換整個姿勢**（`cc_pose()`） | listen 抬頭、type 小鍵盤、search 放大鏡、ask 抓頭 | 站著、沒被拎、沒在播反應、沒有躲起來、不在空中、**不在無重力飄浮**時。桌寵模式接在 `step_pet()` 反應之後、`pick_behavior` 之前；跟隨模式的優先順序見[跟隨模式](04-跟隨模式.md) |
 | **疊在頭上的圖示**（`cc_overlay()`） | ask 的黃色「?」、oops 的汗滴（和縮眼睛），都只看主代理 | 只要沒在播反應、沒躲起來就會顯示，**包括無重力飄浮中和被拎著** |
 | **頭上的小 Clawd 塔**（`tower_step()`，另一個視窗） | 每隻子代理一隻小 Clawd | 有子代理就顯示（反應播放中也在），只有躲起來時收起來 |
 

@@ -26,7 +26,7 @@ A pixel-art Clawd that lives on your desktop. It runs on **Windows 10/11** and *
 - **Hides during fullscreen** apps (games, video) and comes back afterwards.
 - **Battery saver**: drops its frame rate when asleep or idle, and a bit more when a laptop is unplugged.
 - **Clawd House**: a pixel-art settings window (right-click Clawd, then "Open Clawd House"). Choose the mode, the size (S/M/L), toggle habits (stand on windows, dodge cursor, cross monitors, hide on fullscreen, rainbow, zero gravity), pick the language and the system options (start with Windows, desktop shortcut, FPS, ...).
-- **Claude Code link (optional plugin)**: Clawd reacts to what Claude Code is doing: types on a tiny keyboard while it edits files, scans with a magnifying glass while it searches, waves at you when it needs your approval, and sub-agents show up as smaller Clawds stacked on its head.
+- **Claude Code link (optional plugin)**: Clawd reacts to what Claude Code is doing: types on a tiny keyboard while it edits files, scans with a magnifying glass while it searches, scratches its head when it needs your approval, and sub-agents show up as smaller Clawds stacked on its head.
 - **Languages**: Traditional Chinese, Simplified Chinese, English (follows your system language by default).
 - **Privacy**: no network access, no keylogging. It only asks the OS how long since your last input (to know when you left and came back).
 
@@ -116,7 +116,7 @@ Clawd is a character created by Anthropic. This is an unofficial fan project: it
 - **全螢幕自動躲起來**（遊戲、影片），離開後再回來。
 - **省電**：睡著或閒置時降低更新頻率，筆電拔掉電源時再省一點。
 - **Clawd 小屋**：像素風設定視窗（右鍵點 Clawd →「打開 Clawd 小屋」）。可選模式、大小（小／中／大）、開關各種習慣（站視窗、躲游標、跨螢幕、全螢幕躲、彩虹、無重力）、換語言、系統選項（開機啟動、桌面捷徑、FPS…）。
-- **跟 Claude Code 連動（可選插件）**：Claude Code 改檔案時 Clawd 坐下打字、搜尋時拿放大鏡、等你批准時舉手招手；子代理會變成疊在頭上的小 Clawd。
+- **跟 Claude Code 連動（可選插件）**：Claude Code 改檔案時 Clawd 坐下打字、搜尋時拿放大鏡、等你批准時抓抓頭；子代理會變成疊在頭上的小 Clawd。
 - **語言**：繁體中文、簡體中文、English（預設照系統語言）。
 - **隱私**：不連網、不記錄按鍵。只問系統「多久沒動滑鼠鍵盤」，用來判斷你離開又回來。
 

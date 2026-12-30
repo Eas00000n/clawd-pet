@@ -8,6 +8,7 @@ Clawd 桌寵 ／ 滑鼠小跟班
 只用 Python 內建的 tkinter + ctypes，不用另外安裝任何東西。
 """
 import json, math, os, random, sys, threading, time, traceback
+from itertools import chain
 import tkinter as tk
 import _tkinter
 
@@ -288,13 +289,17 @@ class Grid:
                 if ch == '#': self.px(x + i, y + j, 1, 1, col)
 
     def outline(self):
-        c, add = self.c, []
-        for y in range(GH):
-            for x in range(GW):
-                if c[y][x] is None and ((x > 0 and c[y][x - 1]) or (x < GW - 1 and c[y][x + 1]) or
-                                        (y > 0 and c[y - 1][x]) or (y < GH - 1 and c[y + 1][x])):
-                    add.append((x, y))
-        for x, y in add: c[y][x] = OUTLINE
+        c, add = self.c, []; W, B = GW - 1, GH - 1        # 只看有顏色的格子的四鄰（空格占八成多，不用一格一格問）
+        for y, row in enumerate(c):
+            if not any(row): continue
+            up = c[y - 1] if y else None; dn = c[y + 1] if y < B else None
+            for x, v in enumerate(row):
+                if v:
+                    if x and row[x - 1] is None: add.append((row, x - 1))
+                    if x < W and row[x + 1] is None: add.append((row, x + 1))
+                    if up is not None and up[x] is None: add.append((up, x))
+                    if dn is not None and dn[x] is None: add.append((dn, x))
+        for r, x in add: r[x] = OUTLINE
 
 
 def draw_clawd(gr, x, y, p, legs):
@@ -671,14 +676,24 @@ def land_pose(t, lv):
 
 
 # 揮手：手很短，所以靠大幅度、慢一點、揮幾下停一下，才像揮手不像發抖
-WAVE_T, WAVE_N = 0.4, 3                            # 揮一下（上→下→上）幾秒、連揮幾下
+WAVE_T, WAVE_N = 0.4, 3                            # 揮一下（上、下各一半）幾秒、連揮幾下
 WAVE_REST = 0.4                                    # 歡迎時：揮完停幾秒
-ASK_REST = 1.4                                     # 等你批准時：揮完舉著手停幾秒（像舉手發問）
+ASK_SCRATCH, ASK_REST = 1.2, 1.4                   # 等你批准時：抓頭幾秒、舉著手停幾秒
 
 def wave_arm(t, rest):
-    """揮手第 t 秒，手的上下位置（-4 最高～0 最低）；停的時候手舉著"""
+    """揮手第 t 秒，手的上下位置：只有上（-4）、下（-1）兩格直接跳，不畫中間（平滑滑過去和像素風不搭）；停的時候手舉著"""
     u = t % (WAVE_T * WAVE_N + rest)
-    return -4 if u >= WAVE_T * WAVE_N else round(-2 - 2 * math.cos(2 * math.pi * u / WAVE_T))
+    return -4 if u >= WAVE_T * WAVE_N or u % WAVE_T < WAVE_T / 2 else -1
+
+def scratch_arm(t):
+    """小幅度抓抓頭（「嗯？」和等你批准共用）：手在頭邊差 1 格來回跳"""
+    return -3 if int(t * 5) % 2 else -2
+
+def ask_pose(p, t):
+    """等你批准：抓幾下頭、舉著手等一下，一直重複；每輪開始小跳 1 格"""
+    u = t % (ASK_SCRATCH + ASK_REST)
+    p.update(al=0, ar=scratch_arm(u) if u < ASK_SCRATCH else -3)
+    if u < 0.15: p['hop'] = 1
 
 
 # 發呆時的小動作：每 FIDGET_EVERY 秒（隨機）做一個。名稱 → 幾秒
@@ -721,10 +736,12 @@ DEEP_IDLE_AFTER = 6.0               # 睡著（或勿擾）而且沒動靜超過
 # Tcl 有開執行緒（Tk 8.6）時 tkinter 不用這個間隔，設了也沒影響
 BUSYWAIT_IDLE, BUSYWAIT_FAST = 20, 5
 DEEP_IDLE_FPS = 10                  # 深度待機的 FPS（睡覺的 Z 和呼吸都是照時間算的，10 FPS 看起來一樣）
+VSYNC_AT = 0.35                     # 移動時每一格排在螢幕更新後多久（幾個更新間隔）：離前後兩次更新都遠，差一點點也不會落到別次
+CALM_FPS, CALM_AFTER = 15, 1.0      # 醒著、畫面完全沒在動、游標停了 CALM_AFTER 秒 → 用這個 FPS 看有沒有動靜
 DEEP_WAKE_DIST = 160                # 游標離 Clawd 多近（px，會乘 DPI 倍率）算「有動靜」，馬上回到正常 FPS
 BATTERY_FPS, BATTERY_IDLE_FPS = 30, 15   # 拔掉電源（用電池）時移動／待機 FPS 的上限（小屋系統頁可以關掉這個功能）
 POWER_POLL = 10.0                   # 幾秒問一次系統有沒有插電
-PLAT_SCAN = 0.25                    # 幾秒重新看一次桌面上有哪些視窗（站著不動也一樣，使用者選的：拖視窗時要馬上跟上）
+PLAT_SCAN = 0.25                    # 幾秒重新看一次桌面上有哪些視窗（站在視窗上不動也一樣，使用者選的：拖視窗時要馬上跟上；站在地板上不用掃）
 TIME_KEYS = ('item', 'hearts', 'stars', 'speed', 'ask')   # 姿勢裡有這些鍵時，畫面會隨時間動，不能用「姿勢沒變就不重畫」
 
 # 叫回來（Ctrl+Alt+H／小屋按鈕）、勿擾、出錯時跌一跤、恢復預設
@@ -767,6 +784,11 @@ SIZE_KEYS = ('size.small', 'size.medium', 'size.large')   # 大小的名字（�
 DND_MENU_KEYS = {30: 'menu.dnd_30', 60: 'menu.dnd_60', None: 'menu.dnd_forever'}   # 右鍵選單勿擾子選單（DND_CHOICES 的每一項）
 
 
+class _RGB(dict):
+    """'#rrggbb' → 3 bytes（空格＝透明色）"""
+    def __missing__(self, c): v = self[c] = bytes.fromhex((c or KEY)[1:]); return v
+
+
 class _At:
     """假的 Tk 事件：只帶游標位置（Mac 的 Sprite 收不到 Tk 事件，輪詢到右鍵時用它叫出選單）"""
     def __init__(self, x, y): self.x_root, self.y_root = x, y
@@ -798,12 +820,13 @@ class App:
         P.make_transparent(r, self.cv, KEY)
         self.cv.pack()
         self.img_item = self.cv.create_image(0, 0, anchor='nw')   # 整個畫面就這一個 item，圖在 apply_size() 建
-        self.img = None; self.rgb = {}
+        self.img = None; self.rgb = _RGB()
         # Mac：本體和塔畫在原生視窗（P.Sprite），Tk 的 root 一直藏著，只拿來跑 mainloop、當小屋和選單的主人
         self.sprite = P.Sprite() if P.NATIVE_SPRITE else None
         self.rgba = {}; self.cur_rows = None                       # Sprite 用：顏色 → RGBA 快取、目前這格（滑鼠點到哪用）
         self.m_lb = self.m_rb = self.m_down = False                # Sprite 用：上一格的左右鍵、是不是在 Clawd 身上按下的
 
+        self.ft = P.FrameTimer() if hasattr(P, 'FrameTimer') else None; self.by_after = True
         now = time.perf_counter()
         self.mode = self.cfg.get('mode', 'pet') if self.cfg.get('mode') in ('pet', 'follow') else 'pet'
         self.size = min(2, max(0, int(self.cfg.get('size', 1))))
@@ -821,7 +844,8 @@ class App:
         self.pokes = []; self.huff_poke = -9               # 連戳計時；生氣時被戳的時間
         self.in_t = now; self.welcome_wake = False         # 最後一次有輸入的時間（躲起來時也會更新）；歡迎時是不是剛睡醒
         self.hover_t0 = None; self.hover_cd = 0; self.huh_end = 0   # 游標停在身上：開始時間、冷卻、「嗯？」結束時間
-        self.fast = True
+        self.fast = True; self.px_v = 0.0; self.calm_idle = False
+        self.vb = None; self.vb_t = -9; self.vb_ideal = None       # 螢幕更新節拍（vsync）
         self.hop_t = -9; self.squash_t = -9; self.last_click = -9
         self.land_lv = 1                                   # 這次落地壓扁幾格（land_pose），squash_t 是落地的時間
         self.blink_until = 0; self.next_blink = now + 2
@@ -875,7 +899,7 @@ class App:
         self.fleeing = False; self.flee_dir = 1; self.walk_off = False
         self.launch_at = 0; self.launch = None
         self.toggle_vk = parse_fkey(self.cfg.get('toggle_key', 'F9')); self.prev_toggle = False
-        self.hk = HotkeyThread(self.toggle_vk); self.hk.start(); self.hk.ready.wait(1)
+        self.hk = HotkeyThread(self.toggle_vk); self.hk.on_hit = lambda: self.wake(); self.hk.start(); self.hk.ready.wait(1)
         self.combos = P.ComboHotkeys((0x43, 0x51, RECALL_VK))   # Ctrl+Alt+C／Q／H：Mac 註冊全域熱鍵；Windows 照樣輪詢（見 combo_hit）
         self.alive = True; self.frames = 0; self.t_start = time.perf_counter()
         self.perf = [0.0, 0.0, 0]                  # 效能量測：step 總秒數、其中 render 總秒數、格數（--selftest 的效能段落讀）
@@ -919,7 +943,7 @@ class App:
         if self.burrow:
             if self.fullscreen_hide and fullscreen_app(self.hwnd): self.hide_now()   # 一開就有全螢幕程式：先不出來，等它關掉再爬
             else: self.burrow = ('up', self.last)    # 上面的準備工作花了一點時間，動畫從現在才開始算
-        r.after(30, self.tick)
+        self.by_after = True; P.timer_begin(); r.after(30, self.tick)
 
     def save(self):
         if not self.selftest: save_cfg(self.cfg)   # 自我測試時不要蓋掉你的設定
@@ -988,13 +1012,7 @@ class App:
             self.sprite.set_image(GW, GH, rgba_bytes(rows, self.rgba)); return
         rgb = self.rgb                         # '#rrggbb' → 3 bytes；彩虹每格有新顏色，太大就清掉免得一直長
         if len(rgb) > 256: rgb.clear()
-        data = [PPM_HEAD]
-        for row in rows:
-            for c in row:
-                v = rgb.get(c)
-                if v is None: v = rgb[c] = bytes.fromhex((c or KEY)[1:])   # 空格（None）填透明色
-                data.append(v)
-        small = P.photo_from_ppm(tk, self.root, b''.join(data), KEY)   # Mac：透明色換成真的透明（alpha）
+        small = P.photo_from_ppm(tk, self.root, PPM_HEAD + b''.join(map(rgb.__getitem__, chain.from_iterable(rows))), KEY)   # Mac：透明色換成真的透明（alpha）
         # 最近鄰整數倍放大、整塊覆蓋（set），不會混色，透明色維持剛好 KEY
         self.root.tk.call(self.img, 'copy', small, '-zoom', self.S, self.S, '-compositingrule', 'set')
 
@@ -1374,7 +1392,7 @@ class App:
         if kind in ('happy', 'pet'): p.update(eyes='happy', blush=True, hearts=(kind == 'pet')); return True
         if kind == 'huff': self.huff_pose(p); return True
         if kind == 'welcome': self.welcome_pose(p); return True
-        if kind == 'huh': p.update(eyes='open', lx=0, ly=-1, ar=-3 if int(time.perf_counter() * 5) % 2 else -2); return True
+        if kind == 'huh': p.update(eyes='open', lx=0, ly=-1, ar=scratch_arm(time.perf_counter())); return True
         if kind == 'stretch': self.stretch_pose(p); return True
         if kind == 'trip': self.trip_pose(p); return True
         return False          # click / q / switch：只有跳一下或頭上的符號，身體照原本狀態
@@ -1400,7 +1418,7 @@ class App:
             p.update(eyes='half' if t > WELCOME_WAKE * 0.5 else 'closed', al=-3, ar=-3, stretch=1)
         else:
             t -= WELCOME_WAKE if self.welcome_wake else 0
-            p.update(eyes='happy', blush=True, ar=wave_arm(t, WAVE_REST), lx=0)
+            p.update(eyes='happy', blush=True, lx=0, ar=wave_arm(t, WAVE_REST))
             if t < WAVE_T * 2:                       # 前兩下邊揮邊開心小跳，另一隻手也舉起來
                 u = t % WAVE_T / WAVE_T
                 p['al'] = -2
@@ -1522,6 +1540,7 @@ class App:
         self.m_lb, self.m_rb = lb, rb
 
     def on_press(self, e):
+        self.wake()
         self.close_menu()                                # 本體是 NOACTIVATE，按它不會讓選單失去焦點，要自己關
         if self.mode != 'pet': return
         if self.burrow:
@@ -1537,13 +1556,13 @@ class App:
         if self.mode != 'pet' or not self.press: return
         cx, cy = cursor()
         if not self.held and math.hypot(cx - self.press[0], cy - self.press[1]) > 5 * self.f:
-            self.held = True; self.held_t = time.perf_counter(); self.sleeping = False
+            self.wake(); self.held = True; self.held_t = time.perf_counter(); self.sleeping = False
             self.on = None; self.launch = None
             self.react_until = 0; self.effects = []      # 被抓起來 → 原本的反應直接結束，換成被抓的動作
 
     def on_release(self, e):
         if self.mode != 'pet' or not self.press: return
-        now = time.perf_counter()
+        self.wake(); now = time.perf_counter()
         if self.held:
             self.held = False
             h = [p for p in self.hist if now - p[0] < 0.1]
@@ -1575,7 +1594,7 @@ class App:
     # ── 每一格 ──
     def tick(self):
         if not self.alive: return
-        t0 = time.perf_counter()
+        t0 = time.perf_counter(); self.px_v = 0.0      # px_v 只有正在走路的那一格會設；切模式、鑽地時不能留著，不然動畫會變慢
         try:
             self.step()
         except Exception:
@@ -1585,7 +1604,7 @@ class App:
         self.perf[0] += time.perf_counter() - t0; self.perf[2] += 1     # 效能量測（--selftest 印出來）：step 總時間、格數
         if not self.alive: return
         if self.hidden:                      # 躲起來時慢慢檢查就好，不吃效能
-            self.root.after(200, self.tick); return
+            self.schedule(0.2); return
         self.frames += 1
         fps = max(1, self.target_fps())
         bw = BUSYWAIT_FAST if fps > 30 else BUSYWAIT_IDLE
@@ -1595,8 +1614,53 @@ class App:
             except Exception: pass
         period = 1.0 / fps
         now = time.perf_counter()
-        self.next_frame = max(getattr(self, 'next_frame', now) + period, now)   # 用累計的時間點排程，速率才會準
-        self.root.after(max(1, int((self.next_frame - now) * 1000)), self.tick)
+        prev = getattr(self, 'next_frame', now) if self.vb_ideal is None else self.vb_ideal; self.vb_ideal = None
+        self.next_frame = max(prev + period, now)   # 用累計的時間點排程，速率才會準
+        sec = self.next_frame - now
+        if self.px_v:                            # 走路一秒只移動四十幾個像素：睡到下一個像素該動的時候，中間的格子畫面一模一樣
+            x = self.fx - FEETX * self.S; d = (round(x) + 0.5 - x) if self.px_v > 0 else (x - round(x) + 0.5)
+            px = d / abs(self.px_v) + 0.0003 - (now - self.last)
+            if px > sec: self.next_frame = now + px; sec = px
+        elif self.fast and not self.by_after:
+            self.next_frame = self.vsync(now, self.next_frame, period); sec = max(0, self.next_frame - now)
+        self.schedule(sec)
+
+    def vsync(self, now, t, period):
+        """把下一格的時間 t 對準螢幕更新的節拍（每次更新後 VSYNC_AT 個間隔）。不對準的話，移動的時間點會在更新前後飄，
+        同一個位置有時停 1 次更新、有時停 3 次，丟出去、掉落時看起來像 lag。FPS 不能整除螢幕更新率時只能盡量接近"""
+        if now - self.vb_t > 1: self.vb_t = now; self.vb = P.vblank() if hasattr(P, 'vblank') else None
+        if not self.vb: return t
+        v, T = self.vb; k = period / T; n = max(1, round(k)); base = v + VSYNC_AT * T
+        if abs(k - n) < 0.03:                    # 整除：固定每 n 次更新動一次（從這一格所在的節拍往後數，不會累積誤差）
+            t = base + (round((t - period - base) / T) + n) * T
+            while t <= now: t += T
+            return t
+        s = base + round((t - base) / T) * T     # 不整除：時間照原本的速率累計（vb_ideal），只把醒來的時間對齊
+        self.vb_ideal = t
+        return s if s > now else s + T
+
+    def wake(self):
+        """有人點它／按熱鍵：不等下一格，馬上反應"""
+        if self.ft and self.ft.ok and not self.by_after: self.next_frame = 0; self.ft.wake()
+
+    def schedule(self, sec):
+        """排下一格。平常用高解析度計時器；有別的 after 在等（小屋、選單開著）就照舊用 Tk 的 after（拖小屋標題列時系統會卡在自己的迴圈，只有 after 還會跑）"""
+        ft = self.ft
+        if ft and ft.ok and not self.root.tk.call('after', 'info'):
+            if self.by_after: self.by_after = False; P.timer_end()
+            ft.arm(sec)
+        else:
+            if not self.by_after: self.by_after = True; P.timer_begin()
+            self.root.after(max(1, int(sec * 1000)), self.tick)
+
+    def mainloop(self):
+        ft, tk_ = self.ft, self.root.tk
+        if not (ft and ft.ok): self.root.mainloop(); return
+        DW = _tkinter.DONT_WAIT
+        while self.alive:
+            if self.by_after: tk_.dooneevent(0); continue
+            if ft.wait(10 if tk_.call('after', 'info') else 0xFFFFFFFF): self.tick()
+            while self.alive and tk_.dooneevent(DW): pass
 
     def target_fps(self):
         """這一格之後要用幾 FPS：在移動 → fps（預設 60）；待機（坐著、睡覺、發呆）→ idle_fps（30），小屋「系統」頁可選。
@@ -1606,6 +1670,7 @@ class App:
         if self.battery and self.cfg.get('battery_saver', True):
             fps = min(fps, BATTERY_FPS if self.fast else BATTERY_IDLE_FPS)
         if self.deep and not self.fast: fps = min(fps, DEEP_IDLE_FPS)
+        elif self.calm_idle and not self.fast: fps = min(fps, CALM_FPS)
         return max(1, fps)
 
     def asleep(self):
@@ -1622,6 +1687,11 @@ class App:
                  and (not near or self.dnd_on(now)))           # 勿擾時游標靠近也不理
         if not quiet: self.calm_t = now
         self.deep = now - self.calm_t >= DEEP_IDLE_AFTER
+        # 醒著但什麼都沒在動（沒眨眼、沒小動作、游標停著）→ CALM_FPS
+        self.calm_idle = (self.mode == 'pet' and self.beh in ('idle', 'sit') and not self.fast and not self.fidget and now >= self.blink_until
+                          and now - max(self.last_move, self.last_act) > CALM_AFTER and not self.reaction(now) and not self.cc_state
+                          and not self.tw_shown and now >= self.cc_oops_until and not self.bubble and self.menu is None
+                          and not (key_down(0x11) and key_down(0x12)))      # 按著 Ctrl+Alt：組合鍵是輪詢的，太慢會漏掉
 
     def poll_power(self, now):
         """每 POWER_POLL 秒問一次有沒有插電（Windows：GetSystemPowerStatus；Mac：IOKit；沒有電池是 None＝當作插電）"""
@@ -1917,16 +1987,15 @@ class App:
             self.sleeping = False; self.hop_t = now
 
     def cc_pose(self, p, now, cx, cy):
-        """需要換整個姿勢的連動動作（聽、打字、找、招手）。呼叫的地方負責擋掉被拎著、反應中、飄著、在空中、躲起來"""
+        """需要換整個姿勢的連動動作（聽、打字、找、抓頭）。呼叫的地方負責擋掉被拎著、反應中、飄著、在空中、躲起來"""
         s = self.cc_state
         if s == 'type':
             self.typing_pose(p, now)
         elif s == 'search':                               # 拿放大鏡左右掃，眼睛跟著鏡片看
             p.update(eyes='open', lx=lens_dir(now), ly=0, al=0, ar=3, lens=now)
-        elif s == 'ask':                                  # 看著你（游標）、揮幾下、舉著手等一下；頭上的「?」由 cc_overlay 畫
+        elif s == 'ask':                                  # 看著你（游標）、抓幾下頭、舉著手等一下；頭上的「?」由 cc_overlay 畫
             self.look_at(p, cx, cy)
-            p.update(eyes='open', al=0, ar=wave_arm(now, ASK_REST))
-            if now % (WAVE_T * WAVE_N + ASK_REST) < 0.15: p['hop'] = 1     # 每輪開始揮之前小跳一下
+            p['eyes'] = 'open'; ask_pose(p, now)
         else:                                             # listen：抬頭看、兩隻手輕輕搓一搓，準備開工
             k = int(now * 4) % 2
             p.update(eyes='open', lx=0, ly=-1, al=-1 - k, ar=-2 + k)
@@ -2031,7 +2100,8 @@ class App:
         self.fast = False
 
         # 每 PLAT_SCAN 秒重新看一次桌面上有哪些視窗
-        if now - self.plat_t > PLAT_SCAN:
+        # 站在地板上時用不到視窗清單：等要選下一個行為（跳上視窗）才看。站在視窗上、在空中、被拎著、準備跳 → 照樣每 PLAT_SCAN 秒
+        if now - self.plat_t > PLAT_SCAN and (self.on or self.air or self.held or self.launch or self.zerog_until or now >= self.beh_until):
             self.plat_t = now
             self.plats = window_platforms(18 * S, 13 * S) if self.perch else []
 
@@ -2242,6 +2312,7 @@ class App:
             self.fast = True
         elif beh == 'walk':
             self.fx += self.walk_dir * (22 if heavy else 38) * f * dt     # 扛著小 Clawd 走得慢
+            if not heavy: self.px_v = self.walk_dir * 38 * f
             if self.fx <= minx or self.fx >= maxx:
                 if self.on and self.walk_off: self.fall_off(self.walk_dir * 70 * f)   # 走到視窗邊緣跳下去
                 else: self.walk_dir *= -1; self.fx = min(maxx, max(minx, self.fx))
@@ -2584,7 +2655,7 @@ NEW_POSES = [
     ({'eyes': 'half', 'al': -3, 'ar': -3, 'stretch': 1}, ()),                 # 睡醒伸懶腰
     ({'eyes': 'happy', 'blush': True, 'ar': -4}, (('heart', 0.1),)),                         # 揮手歡迎
     ({'eyes': 'open', 'lx': 0, 'ly': -1, 'ar': -3}, (('q', 0.1),)),                          # 抬頭「嗯？」
-    # Claude Code 連動：聽、放大鏡（右／中／左）、等你回答招手、出錯冒汗
+    # Claude Code 連動：聽、放大鏡（右／中／左）、等你回答抓頭、出錯冒汗
     ({'eyes': 'open', 'lx': 0, 'ly': -1, 'al': -1, 'ar': -2}, ()),
     ({'eyes': 'open', 'lx': 1, 'ar': 3, 'lens': 0.6}, ()), ({'eyes': 'open', 'lx': 1, 'ar': 3, 'lens': 0.0}, ()),
     ({'eyes': 'open', 'lx': -1, 'ar': 3, 'lens': 1.8}, ()),
@@ -2861,7 +2932,7 @@ if __name__ == '__main__':
                         homing = app.spin_home is not None
                         p = frame()
                         if not app.zerog_until: break
-                        seen.add(int(app.spin_a % (2 * math.pi) / (math.pi / 4))); top_w = max(top_w, abs(app.spin_w))
+                        seen.add(int(app.spin_a / (math.pi / 4) + 1e-9) % 8); top_w = max(top_w, abs(app.spin_w))
                         jump = max(jump, math.hypot(app.fx - x0, app.fy - y0))
                         if app.spin_want != want:
                             hits += 1
@@ -2918,6 +2989,7 @@ if __name__ == '__main__':
                         ts.append('S=%d %.2f ms' % (S_, (time.perf_counter() - t0) / 20 * 1000))
                     print('spin test: done, wall hits %d, top speed %.2f rad/s, raster %s' % (hits, top_w, ', '.join(ts)))
                 finally:                                      # 全部還原（位置、模式、開關…），視窗大小照原本的模式重設
+                    keep['errors'] = app.errors               # 錯誤數不能還原，不然這裡的失敗不會算進總數
                     vars(app).update(keep); app.cfg.clear(); app.cfg.update(keep_cfg)
                     app.apply_size(); app.set_clickthrough(app.mode == 'follow'); app.render({'eyes': 'open'}, time.perf_counter()); app.place()
             def house_test():                                 # 小屋：字表涵蓋所有文字、每頁每種狀態畫一遍、每個感應區都叫得到 App
@@ -3339,7 +3411,7 @@ if __name__ == '__main__':
                     R.after(int(PERF_DUR * 1000), done)
                 R.after(PERF_SETTLE, start)
             R.after(5700, perf_phase)
-        app.root.mainloop()
+        app.mainloop()
         if selftest:
             print('hotkey registered:', app.hk.ok, '| mode after toggle presses:', res)
             print('reaction lock (dizzy accepted, happy blocked) ->', lock)
