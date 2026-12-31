@@ -15,7 +15,7 @@
 - **`settings.json` 和 `error.log` 各有兩份**：`.pyw` 版在 `src\`，exe 版在 `Clawd\`。
 - **一次只能開一隻**：exe 版開著時，`啟動Clawd.bat`（直接跑 `.pyw` 版）會沒反應。
 - **改了插件（`claude-plugin\`）要 push 給別人時**，要把 `plugin.json` 的版本號往上加，見[Claude Code 連動](docs/15-Claude-Code連動.md)。插件的市集檔在根目錄的 `.claude-plugin\`。
-- **`README.md` 英文在上、繁中在下**，兩段內容要同步。
+- **`README.md` 和 Release 更新說明是中英對照**：每段英文下面緊接著繁中，改一邊就要改另一邊。
 - **`.bat` 要用 CRLF 換行**（`.gitattributes` 已設定）。
 - **宣傳短片和標題動圖的腳本在 `tools\promo\`**，只留在本機、不納入 git，說明在該資料夾的 `README.md`。
 
