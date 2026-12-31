@@ -4,13 +4,6 @@
   <img src="docs/images/clawd_banner.gif" width="720" alt="Clawd pops out of the ground, waves, and digs back in / Clawd 從地底鑽出來揮手，再鑽回去">
 </p>
 
-<p align="center">
-  <img src="docs/images/clawd_walk.gif" width="136" alt="walking / 走路">
-  <img src="docs/images/clawd_pet.gif" width="136" alt="being petted / 被摸摸">
-  <img src="docs/images/clawd_typing.png" width="136" alt="typing along with Claude / 跟著 Claude 打字">
-  <img src="docs/images/clawd_sleep.png" width="136" alt="sleeping / 睡覺">
-</p>
-
 A pixel-art Clawd that lives on your desktop, for **Windows 10/11** and **macOS** (the Mac version is a first release). It is a single Python program that uses only the built-in `tkinter` and `ctypes`: no pip packages needed to run it.<br>
 一隻住在你桌面上的像素 Clawd，支援 **Windows 10／11** 和 **macOS**（Mac 版是第一版）。整支程式只用 Python 內建的 `tkinter` 和 `ctypes`，執行時不需要安裝任何套件。
 

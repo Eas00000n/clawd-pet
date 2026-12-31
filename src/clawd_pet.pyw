@@ -289,6 +289,7 @@ class Grid:
                 row[i] = col
 
     def glyph(self, rows, x, y, col):
+        x, y = round(x), round(y)                          # 整個圖案一起取整：一格一格取的話，剛好在半格時會變形
         for j, r in enumerate(rows):
             for i, ch in enumerate(r):
                 if ch == '#': self.px(x + i, y + j, 1, 1, col)
