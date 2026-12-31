@@ -314,7 +314,7 @@ class House:
         w.resizable(False, False)
         w.protocol('WM_DELETE_WINDOW', self.hide)      # 按 X 只是收起來，Clawd 照樣在桌面
         ic = _icon_path()
-        if ic:
+        if ic and P.IS_WIN:                            # Mac 上 iconbitmap 會變成標題列的文件代表圖示（空白檔案圖）
             try: w.iconbitmap(ic)
             except Exception: pass
         self.img = tk.PhotoImage(master=w)             # 顯示用的圖要一直留著參考（docs/13）
@@ -1111,8 +1111,15 @@ class SetupDialog:
         w.geometry(f'+{max(l, l + (r - l - ww) // 2)}+{max(t_, t_ + (b - t_ - wh) // 3)}')
         self.render()
         w.deiconify(); w.lift()
+        try: P.set_floating(w)                           # Mac（Tk 9）上無框視窗要拉到浮動層級才不會被一般視窗蓋住
+        except Exception: pass
         try: w.focus_force()
         except Exception: pass
+        if P.IS_MAC:                                     # Mac 的無框視窗收不到鍵盤事件，暫時借 Carbon 熱鍵收 Enter／Esc
+            self.m_hk = P.ComboHotkeys((0x0D, 0x1B), plain=True)
+            self.mac_job = w.after(50, self._mac_poll)
+        else:
+            self.m_hk = self.mac_job = None
 
     def region(self, x, y, w, h, rid): self.regions.append((x, y, w, h, rid))
 
@@ -1199,8 +1206,22 @@ class SetupDialog:
             self.close()
             self.on_done(ok and self.checks['shortcut'], ok and self.checks['autostart'])
 
+    def _mac_poll(self):
+        if self.closed or not self.m_hk: return
+        if self.m_hk.take(0x0D): self.activate(('btn', 'ok')); return
+        if self.m_hk.take(0x1B): self.activate(('btn', 'later')); return
+        if not self.closed: self.mac_job = self.win.after(50, self._mac_poll)
+
     def close(self):
         if self.closed: return
         self.closed = True
+        if self.mac_job:
+            try: self.win.after_cancel(self.mac_job)
+            except Exception: pass
+            self.mac_job = None
+        if self.m_hk:
+            try: self.m_hk.stop()
+            except Exception: pass
+            self.m_hk = None
         try: self.win.destroy()
         except Exception: pass
