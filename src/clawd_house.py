@@ -1103,7 +1103,7 @@ class SetupDialog:
         self.img = tk.PhotoImage(master=w, width=self.W * self.N, height=self.H * self.N)   # 要一直留著參考（docs/13）
         self.cv = tk.Canvas(w, width=self.W * self.N, height=self.H * self.N, highlightthickness=0, bd=0, bg=SOIL)
         self.cv.create_image(0, 0, image=self.img, anchor='nw'); self.cv.pack()
-        self.cv.bind('<Motion>', self._motion); self.cv.bind('<Leave>', lambda e: self._set_hover(None))
+        self.cv.bind('<Motion>', self._motion); self.cv.bind('<Leave>', self._leave)
         self.cv.bind('<ButtonPress-1>', self._press); self.cv.bind('<B1-Motion>', self._drag)
         self.cv.bind('<ButtonRelease-1>', self._release)
         w.bind('<Return>', lambda e: self.activate(('btn', 'ok'))); w.bind('<Escape>', lambda e: self.activate(('btn', 'later')))
@@ -1115,11 +1115,9 @@ class SetupDialog:
         except Exception: pass
         try: w.focus_force()
         except Exception: pass
-        if P.IS_MAC:                                     # Mac 的無框視窗收不到鍵盤事件，暫時借 Carbon 熱鍵收 Enter／Esc
-            self.m_hk = P.ComboHotkeys((0x0D, 0x1B), plain=True)
+        self.m_hk = self.mac_job = None
+        if P.IS_MAC:                                     # Mac 的無框視窗收不到鍵盤事件：游標在視窗上時才暫時註冊 Enter／Esc，離開就放掉
             self.mac_job = w.after(50, self._mac_poll)
-        else:
-            self.m_hk = self.mac_job = None
 
     def region(self, x, y, w, h, rid): self.regions.append((x, y, w, h, rid))
 
@@ -1182,7 +1180,12 @@ class SetupDialog:
             self.hover = rid; self.cv.configure(cursor='hand2' if rid else ''); self.render()
 
     def _motion(self, e):
+        if P.IS_MAC and not self.closed: self._mac_set_keys(True)
         if not self.drag: self._set_hover(self.hit(e))
+
+    def _leave(self, e):
+        self._set_hover(None)
+        if P.IS_MAC: self._mac_set_keys(False)
 
     def _press(self, e):
         rid = self.hit(e)
@@ -1206,10 +1209,28 @@ class SetupDialog:
             self.close()
             self.on_done(ok and self.checks['shortcut'], ok and self.checks['autostart'])
 
+    @staticmethod
+    def _cursor(): return P.cursor()
+
+    def _cursor_inside(self):
+        cx, cy = self._cursor()
+        x, y = self.win.winfo_x(), self.win.winfo_y()
+        return x <= cx < x + self.W * self.N and y <= cy < y + self.H * self.N
+
+    def _mac_set_keys(self, on):
+        if on and not self.m_hk:
+            self.m_hk = P.ComboHotkeys((0x0D, 0x1B), plain=True)
+        elif not on and self.m_hk:
+            try: self.m_hk.stop()
+            except Exception: pass
+            self.m_hk = None
+
     def _mac_poll(self):
-        if self.closed or not self.m_hk: return
-        if self.m_hk.take(0x0D): self.activate(('btn', 'ok')); return
-        if self.m_hk.take(0x1B): self.activate(('btn', 'later')); return
+        if self.closed: return
+        self._mac_set_keys(self._cursor_inside())
+        if self.m_hk:
+            if self.m_hk.take(0x0D): self.activate(('btn', 'ok')); return
+            if self.m_hk.take(0x1B): self.activate(('btn', 'later')); return
         if not self.closed: self.mac_job = self.win.after(50, self._mac_poll)
 
     def close(self):
@@ -1219,9 +1240,6 @@ class SetupDialog:
             try: self.win.after_cancel(self.mac_job)
             except Exception: pass
             self.mac_job = None
-        if self.m_hk:
-            try: self.m_hk.stop()
-            except Exception: pass
-            self.m_hk = None
+        self._mac_set_keys(False)
         try: self.win.destroy()
         except Exception: pass

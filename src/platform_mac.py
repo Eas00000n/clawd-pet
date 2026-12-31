@@ -69,6 +69,8 @@ _cg.CGEventSourceSecondsSinceLastEventType.argtypes = [c_int32, c_uint32]
 _cg.CGWindowListCopyWindowInfo.restype = c_void_p; _cg.CGWindowListCopyWindowInfo.argtypes = [c_uint32, c_uint32]
 _cg.CGRectMakeWithDictionaryRepresentation.restype = c_bool
 _cg.CGRectMakeWithDictionaryRepresentation.argtypes = [c_void_p, ctypes.POINTER(CGRect)]
+_cg.CGWindowLevelForKey.restype = c_int32; _cg.CGWindowLevelForKey.argtypes = [c_int32]
+_DESKTOP_LEVEL = _cg.CGWindowLevelForKey(18)      # kCGDesktopIconWindowLevelKey：一般桌面 Space 才有，原生全螢幕 Space 沒有
 _cf.CFRelease.argtypes = [c_void_p]
 _cf.CFArrayGetCount.restype = c_long; _cf.CFArrayGetCount.argtypes = [c_void_p]
 _cf.CFArrayGetValueAtIndex.restype = c_void_p; _cf.CFArrayGetValueAtIndex.argtypes = [c_void_p, c_long]
@@ -386,8 +388,9 @@ def window_platforms(min_w, headroom):
 def fullscreen_app(own=None):
     """最前面的一般視窗蓋滿整個螢幕（全螢幕影片、遊戲）？
     註：Mac 的全螢幕 App 在自己的 Space，Clawd 本來就不會出現在那裡；這裡讓它照 Windows 版一樣鑽下去躲好。
-    瀏海機原生全螢幕時視窗從瀏海／選單列下方開始，這時該螢幕不會有 Dock（layer 20）"""
-    wins, infos = _windows(), _screen_infos()
+    瀏海機原生全螢幕時視窗從瀏海／選單列下方開始，這時該螢幕沒有桌面層（_DESKTOP_LEVEL）；
+    一般桌面即使把 Dock 設成自動隱藏、視窗拉到最大，桌面層仍在，不會誤判"""
+    wins, infos = _windows(ON_SCREEN), _screen_infos()
     for wid, pid, layer, alpha, rc, on in wins:
         if layer != 0 or pid == MY_PID or (alpha is not None and alpha < 0.1): continue
         for f, v, safe_top in infos:
@@ -395,7 +398,7 @@ def fullscreen_app(own=None):
                 return True
             if (safe_top > 0 and rc[0] <= f[0] and rc[1] <= max(v[1], f[1] + safe_top)
                     and rc[2] >= f[2] and rc[3] >= f[3]
-                    and not any(ly == 20 and drc[0] < f[2] and drc[2] > f[0] and drc[1] < f[3] and drc[3] > f[1]
+                    and not any(ly == _DESKTOP_LEVEL and drc[0] < f[2] and drc[2] > f[0] and drc[1] < f[3] and drc[3] > f[1]
                                 for _, _, ly, _, drc, _ in wins)):
                 return True
         return False

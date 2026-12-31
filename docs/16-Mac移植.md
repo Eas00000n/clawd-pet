@@ -42,7 +42,7 @@ Mac 版一樣只用內建的 tkinter + ctypes，不用 pyobjc。座標都換成�
 ## 和 Windows 不一樣的地方
 
 - 筆電的 F9 要按 fn+F9。
-- Mac 的全螢幕 App 在自己的 Space，Clawd 本來就不會出現在那裡；偵測到時還是會鑽下去躲好（有瀏海的 MacBook 會扣掉 `safeAreaInsets` 的上緣高度來比對）。
+- Mac 的全螢幕 App 在自己的 Space，Clawd 本來就不會出現在那裡；偵測到時還是會鑽下去躲好（有瀏海的 MacBook 會扣掉 `safeAreaInsets` 的上緣高度，並確認該螢幕沒有桌面層，避免 Dock 自動隱藏＋一般視窗最大化時誤判）。
 - Clawd 不會出現在 Dock 和 Cmd+Tab，每個桌面（Space）都看得到。
 - 在「系統設定 > 登入項目」裡關掉 Clawd 時，小屋偵測不到，仍然顯示開著。
 

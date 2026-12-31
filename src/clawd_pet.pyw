@@ -3310,10 +3310,15 @@ if __name__ == '__main__':
                 esc_got = []
                 d3 = clawd_house.SetupDialog(R, lambda a_, b_: esc_got.append((a_, b_))); d3.compose()   # 不支援捷徑的平台（Mac）不能出現捷徑那一列
                 if any(r_[4] == ('chk', 'shortcut') for r_ in d3.regions) != bool(P.HAS_SHORTCUT): fail('首次詢問的捷徑列和 HAS_SHORTCUT 不一致')
-                if P.IS_MAC and P.simulate_combo(0x1B, plain=True):
-                    pump_window_events(R); d3._mac_poll()
-                    if not d3.closed or esc_got != [(False, False)]: fail(f'Mac：首次詢問 Esc 熱鍵沒作用 closed={d3.closed} got={esc_got}')
-                    if P.simulate_combo(0x1B, plain=True): fail('首次詢問關了，Esc 熱鍵還沒放掉')
+                if P.IS_MAC:
+                    d3.win.update_idletasks()
+                    d3._cursor = lambda: (-99999, -99999); d3._mac_poll()
+                    if P.simulate_combo(0x1B, plain=True): fail('Mac：游標不在首次詢問視窗上，卻註冊了全域 Esc 熱鍵')
+                    d3._cursor = lambda: (d3.win.winfo_x() + 10, d3.win.winfo_y() + 10); d3._mac_poll()
+                    if P.simulate_combo(0x1B, plain=True):
+                        pump_window_events(R); d3._mac_poll()
+                        if not d3.closed or esc_got != [(False, False)]: fail(f'Mac：首次詢問 Esc 熱鍵沒作用 closed={d3.closed} got={esc_got}')
+                        if P.simulate_combo(0x1B, plain=True): fail('首次詢問關了，Esc 熱鍵還沒放掉')
                 d3.close()
                 calls = []
                 was = (app.make_shortcut, app.set_autostart, app.hint_later, dict(app.cfg))
