@@ -3,7 +3,7 @@
 函式名稱和 platform_mac.py 一樣，主程式、小屋、選單只透過 pet_platform 呼叫，不直接碰 user32。
 （搬家時沒有改任何 Win32 呼叫的參數；新加的包裝函式也只是把原本散在各處的呼叫收進來。）
 """
-import ctypes, ctypes.wintypes as wt, os, threading
+import ctypes, ctypes.wintypes as wt, os, threading, time
 from ctypes import wintypes as _wt
 
 IS_MAC, IS_WIN = False, True
@@ -12,7 +12,7 @@ UI_FONTS = {'zh-CN': 'Microsoft YaHei UI', 'en': 'Segoe UI'}   # 其他語言改
 MENU_BUTTONS = ('3',)                   # 右鍵是 Button-3
 HAS_GLOBAL_HOTKEY = True
 ALT_NAME = 'Alt'                        # 提示泡泡裡的按鍵名稱
-NATIVE_SPRITE = False                   # 本體和塔用 Tk 的透明視窗（-transparentcolor）
+NATIVE_SPRITE = False                   # 本體和塔都是 Tk 視窗，畫面用 open_layered() 直接交給系統（不行才用 -transparentcolor）
 
 
 try:
@@ -184,6 +184,16 @@ def _subtract(segs, x1, x2):
         if x2 < b: out.append((x2, b))
     return out
 
+def _on_screens(a, b, y, mons):
+    """高度 y 的橫線 a～b 落在螢幕裡的部分（mons 由左到右），緊鄰的螢幕接成一段：視窗拖出螢幕外的那一截不能站，不然 Clawd 會走到看不見的地方"""
+    out = []
+    for l, t, r, bt in mons:
+        x1, x2 = max(a, l), min(b, r)
+        if not t <= y < bt or x1 >= x2: continue
+        if out and x1 - out[-1][1] <= 2: out[-1] = (out[-1][0], max(x2, out[-1][1]))
+        else: out.append((x1, x2))
+    return out
+
 def window_platforms(min_w, headroom):
     """由上到下（Z 順序）列出視窗，回傳 [(hwnd, 上緣y, 左x, 右x)]，被前面視窗蓋住的部分會扣掉"""
     wins = []
@@ -205,12 +215,12 @@ def window_platforms(min_w, headroom):
             pass
         return True
     user32.EnumWindows(WNDENUMPROC(cb), 0)
-    plats, above = [], []
+    plats, above, mons = [], [], monitor_areas()
     for h, (l, t, r, b), zoomed in wins:
         if not zoomed and r - l >= min_w and b - t >= 60:
             wl, wtop, wr, wb = work_area((l + r) // 2, t + 5)
             if t - headroom >= wtop and t < wb - 20:                 # 上面要有空間站，也不能在工作列裡
-                segs = [(l + 6, r - 6)]
+                segs = _on_screens(l + 6, r - 6, t, mons)
                 for al, at, ar, ab in above:
                     if at < t and ab > t - 24: segs = _subtract(segs, al, ar)
                 for a, bb in segs:
@@ -272,7 +282,8 @@ def ui_font(lang):
 
 # ───────────────────────── Tk 視窗 ─────────────────────────
 def make_transparent(win, canvas, key):
-    """畫成透明色 key 的地方變透明、點擊穿透（視窗和畫布的背景本來就填 key）"""
+    """畫成透明色 key 的地方變透明、點擊穿透（視窗和畫布的背景本來就填 key）。key='' 是取消。
+    Tk 設這個（和 -alpha）都會叫 SetLayeredWindowAttributes，所以用 open_layered() 的視窗之後不能再碰，要先換回 Tk 圖片"""
     win.attributes('-transparentcolor', key)
 
 def photo_from_ppm(tk, master, ppm, key):
@@ -317,6 +328,80 @@ def hide_window(win, h):
 
 def focus_window(h):
     user32.SetForegroundWindow(h)
+
+# ── 本體和塔的畫面：直接交點陣圖給系統（UpdateLayeredWindow） ──
+LAYERED_GIVE_UP = 1.0                   # 連續幾秒交不出去就放棄，主程式改用 Tk 圖片（見 Layered.broken）
+_u32, _g32 = ctypes.WinDLL('user32'), ctypes.WinDLL('gdi32')      # 自己的一份，型別宣告不影響別處
+_u32.UpdateLayeredWindow.argtypes = [ctypes.c_void_p] * 6 + [wt.DWORD, ctypes.c_void_p, wt.DWORD]
+_g32.CreateCompatibleDC.restype = _g32.SelectObject.restype = _g32.CreateDIBSection.restype = ctypes.c_void_p
+_g32.CreateCompatibleDC.argtypes = _g32.DeleteDC.argtypes = _g32.DeleteObject.argtypes = [ctypes.c_void_p]
+_g32.SelectObject.argtypes = [ctypes.c_void_p] * 2
+# 下面幾個只有自我測試用（window_pixels、window_at、screen_pixel、gdi_objects）
+_u32.GetDC.restype = _g32.CreateCompatibleBitmap.restype = _mu.WindowFromPoint.restype = ctypes.c_void_p
+_u32.GetDC.argtypes = [ctypes.c_void_p]; _u32.ReleaseDC.argtypes = [ctypes.c_void_p] * 2; _mu.WindowFromPoint.argtypes = [_wt.POINT]
+_u32.PrintWindow.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.UINT]; _u32.GetGuiResources.argtypes = [ctypes.c_void_p, wt.DWORD]
+_g32.GetPixel.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]; _g32.GetPixel.restype = wt.DWORD
+_g32.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+_g32.GetDIBits.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
+_g32.CreateDIBSection.argtypes = [ctypes.c_void_p, ctypes.c_void_p, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.DWORD]
+
+class Layered:
+    """把 BGRA 點陣圖和位置一次交給系統，不經過 Tk 的圖片、重畫和透明色比對。視窗還是 Tk 的，滑鼠事件照樣由 Tk 收；
+    alpha 0 的地方看不見、點擊穿透，其他一律 alpha 255（不要有半透明）。系統會記住交過的圖，移動、藏起來再顯示都不用重交。
+    同一個視窗不能再設 -transparentcolor／-alpha（SetLayeredWindowAttributes），設了之後 present() 會失敗"""
+    def __init__(self, h):
+        self.h, self.dc, self.bmp, self.size, self.view = h, _g32.CreateCompatibleDC(None), None, None, None
+        self.dirty = self.shown = False; self.bad = None    # 有新的圖還沒交、至少成功交過一次、從什麼時候開始交不出去
+        if not self.dc: raise OSError('CreateCompatibleDC')
+        self.pos, self.sz, self.zero = POINT(), POINT(), POINT(0, 0)
+        self.blend = (ctypes.c_ubyte * 4)(0, 0, 255, 1)     # BLENDFUNCTION：AC_SRC_OVER、整張 255、照每個像素的 alpha
+        self.refs = [ctypes.byref(o) for o in (self.pos, self.sz, self.zero, self.blend)]
+        ex = user32.GetWindowLongPtrW(h, GWL_EXSTYLE)       # LAYERED 清掉再設一次：之前用過透明色的話，這樣才能改交點陣圖
+        user32.SetWindowLongPtrW(h, GWL_EXSTYLE, ex & ~WS_EX_LAYERED); user32.SetWindowLongPtrW(h, GWL_EXSTYLE, ex | WS_EX_LAYERED)
+
+    def draw(self, w, h, bgra):
+        """換一張 w×h 的圖（由上到下，每像素 4 bytes）。present() 才會真的顯示"""
+        self.dirty = True
+        if self.size != (w, h) and not self._resize(w, h): return
+        self.view[:] = bgra
+
+    def _resize(self, w, h):
+        head = (wt.DWORD * 10)(40, w, -h & 0xFFFFFFFF, 1 | 32 << 16)      # BITMAPINFOHEADER：高度是負的＝第一列在最上面、32 位元
+        bits = ctypes.c_void_p(); bmp = _g32.CreateDIBSection(None, head, 0, ctypes.byref(bits), None, 0)
+        if not bmp: self.size = None; return False                        # 記憶體不夠之類的：present() 會回報失敗
+        old = _g32.SelectObject(self.dc, bmp)
+        if self.bmp: _g32.DeleteObject(self.bmp)
+        else: self.stock = old                                            # DC 原本的那張，close() 要還回去
+        self.bmp, self.size = bmp, (w, h); self.sz.x, self.sz.y = w, h
+        self.view = memoryview((ctypes.c_ubyte * (w * h * 4)).from_address(bits.value)).cast('B')
+        return True
+
+    def present(self, x, y, full=False):
+        """顯示在螢幕 (x, y)：有新圖就連圖一起換，沒有就只移動（便宜很多）。full＝沒有新圖也整張重交。回傳成功嗎"""
+        self.pos.x, self.pos.y = x, y; p, s, z, b = self.refs
+        if self.dirty or full:
+            if not (self.size or self.dirty): return True                 # 還沒畫過，沒有東西好交
+            ok = self.size and _u32.UpdateLayeredWindow(self.h, None, p, s, self.dc, z, 0, b, 2)      # ULW_ALPHA；size 是 None＝圖建不起來
+            if ok: self.dirty = False; self.shown = True
+        else: ok = _u32.UpdateLayeredWindow(self.h, None, p, None, None, None, 0, None, 0)
+        if ok: self.bad = None
+        elif self.bad is None: self.bad = time.perf_counter()
+        return bool(ok)
+
+    def broken(self):
+        """交不出去時該放棄了嗎：從來沒成功過就馬上放棄；成功過的先留著舊畫面每格重試，連續失敗 LAYERED_GIVE_UP 秒才放棄"""
+        return self.bad is not None and (not self.shown or time.perf_counter() - self.bad > LAYERED_GIVE_UP)
+
+    def close(self):
+        self.view = self.size = None
+        if self.bmp: _g32.SelectObject(self.dc, self.stock); _g32.DeleteObject(self.bmp); self.bmp = None
+        if self.dc: _g32.DeleteDC(self.dc); self.dc = None
+
+def open_layered(h):
+    """視窗 h 改成直接交點陣圖；不能用就回傳 None，主程式會改用 Tk 圖片＋透明色。環境變數 CLAWD_TK_IMAGE=1 可以強迫不用（測退路）"""
+    if os.environ.get('CLAWD_TK_IMAGE'): return None
+    try: return Layered(h)
+    except Exception: return None
 
 def tool_window(h):
     _mu.SetWindowLongPtrW(h, -20, _mu.GetWindowLongPtrW(h, -20) | 0x80)   # WS_EX_TOOLWINDOW
@@ -374,6 +459,32 @@ def vblank():
     if dwmapi is None or dwmapi.DwmGetCompositionTimingInfo(None, ctypes.byref(t)) != 0: return None
     T = t.qpcRefreshPeriod / _qpf.value
     return (t.qpcVBlank / _qpf.value, T) if 0.001 < T < 0.05 else None
+
+def window_pixels(h, w, height):
+    """自我測試用：視窗 h 現在真正顯示的內容（每像素 3 bytes RGB，透明的地方是黑色），被別的視窗擋住也看得到。抓不到回傳 None"""
+    dwmapi.DwmFlush(); dwmapi.DwmFlush()                    # 剛換的圖要等桌面更新過才抓得到
+    scr = _u32.GetDC(None); dc = _g32.CreateCompatibleDC(scr); bmp = _g32.CreateCompatibleBitmap(scr, w, height); old = _g32.SelectObject(dc, bmp)
+    ok = _u32.PrintWindow(h, dc, 2)                          # PW_RENDERFULLCONTENT
+    _g32.SelectObject(dc, old)
+    head = (wt.DWORD * 10)(40, w, -height & 0xFFFFFFFF, 1 | 32 << 16); buf = ctypes.create_string_buffer(w * height * 4)
+    ok = ok and _g32.GetDIBits(dc, bmp, 0, height, buf, head, 0)
+    _g32.DeleteObject(bmp); _g32.DeleteDC(dc); _u32.ReleaseDC(None, scr)
+    if not ok: return None
+    px = bytearray(w * height * 3); px[0::3], px[1::3], px[2::3] = buf.raw[2::4], buf.raw[1::4], buf.raw[0::4]
+    return bytes(px)
+
+def window_at(x, y):
+    """自我測試用：滑鼠點在螢幕 (x, y) 會點到的頂層視窗"""
+    return user32.GetAncestor(_mu.WindowFromPoint(_wt.POINT(int(x), int(y))), 2)
+
+def screen_pixel(x, y):
+    """自我測試用：螢幕 (x, y) 現在看到的顏色（3 bytes RGB），和後面的東西混過之後的結果"""
+    scr = _u32.GetDC(None); c = _g32.GetPixel(scr, int(x), int(y)); _u32.ReleaseDC(None, scr)
+    return (c & 0xFFFFFF).to_bytes(3, 'little')
+
+def gdi_objects():
+    """自我測試用：這個程序現在佔用幾個 GDI 物件（DC、點陣圖…），檢查有沒有洩漏"""
+    return _u32.GetGuiResources(ctypes.c_void_p(-1), 0)       # -1＝自己這個程序
 
 def simulate_key(vk):
     """自我測試用：模擬按一下 vk"""

@@ -297,7 +297,7 @@ class House:
         self.tab = 2                     # 一打開先看「習慣」頁（開關最常用）
         self.hover = self.pressed = self.tip = None
         self.tip_job = None
-        self.regions = []
+        self.regions = []; self.poll_job = None
         self.last_key = None
         self.title_lang = None
         self.copied_until = 0            # 兩行都複製完後，「複製好了」顯示到這個時間
@@ -370,10 +370,11 @@ class House:
         w.deiconify(); w.lift(); w.focus_force()
         self.refresh()
         if not self.polling:
-            self.polling = True; w.after(400, self._poll)
+            self.polling = True; self.poll_job = w.after(400, self._poll)
 
     def hide(self):
         self.polling = False
+        if self.poll_job: self.win.after_cancel(self.poll_job); self.poll_job = None     # 馬上重開時才不會多排一份
         self.copy_step = 0
         self._cancel_tip()
         self.win.withdraw()
@@ -387,7 +388,7 @@ class House:
         if not self.polling or not self.app.alive: self.polling = False; return
         try: self.refresh()
         except Exception: pass
-        self.win.after(400, self._poll)
+        self.poll_job = self.win.after(400, self._poll)
 
     def refresh(self):
         self.render()

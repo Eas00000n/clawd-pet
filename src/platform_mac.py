@@ -349,16 +349,26 @@ def _subtract(segs, x1, x2):
         if x2 < b: out.append((x2, b))
     return out
 
+def _on_screens(a, b, y, mons):
+    """高度 y 的橫線 a～b 落在螢幕裡的部分（mons 由左到右），緊鄰的螢幕接成一段：視窗拖出螢幕外的那一截不能站，不然 Clawd 會走到看不見的地方"""
+    out = []
+    for l, t, r, bt in mons:
+        x1, x2 = max(a, l), min(b, r)
+        if not t <= y < bt or x1 >= x2: continue
+        if out and x1 - out[-1][1] <= 2: out[-1] = (out[-1][0], max(x2, out[-1][1]))
+        else: out.append((x1, x2))
+    return out
+
 def window_platforms(min_w, headroom):
     """同 Windows 版：由前到後列出一般視窗（layer 0），回傳 [(視窗編號, 上緣y, 左x, 右x)]，被前面視窗蓋住的部分扣掉"""
-    plats, above = [], []
+    plats, above, mons = [], [], monitor_areas()
     for wid, pid, layer, alpha, (l, t, r, b), on in _windows():
         if layer != 0 or pid == MY_PID or (alpha is not None and alpha < 0.1): continue
         if r - l <= 0 or b - t <= 0: continue
         if r - l >= min_w and b - t >= 60 and not _zoomed((l, t, r, b)):
             wl, wtop, wr, wb = work_area((l + r) // 2, t + 5)
             if t - headroom >= wtop and t < wb - 20:             # 上面要有空間站，也不能在 Dock 裡
-                segs = [(l + 6, r - 6)]
+                segs = _on_screens(l + 6, r - 6, t, mons)
                 for al, at, ar, ab in above:
                     if at < t and ab > t - 24: segs = _subtract(segs, al, ar)
                 for a, bb in segs:
@@ -379,7 +389,7 @@ def fullscreen_app(own=None):
 def make_transparent(win, canvas, key):
     """Tk 的透明視窗（-transparent + systemTransparent）。注意：在 Tk 9.0.3 + macOS 實測透明的地方會畫成黑底，
     所以本體、塔、像素選單都改用下面的 Sprite，Mac 版現在沒有地方呼叫這個（留著和 Windows 版對應）"""
-    win.attributes('-transparent', True)
+    win.attributes('-transparent', bool(key))
     win.configure(bg='systemTransparent')
     canvas.configure(bg='systemTransparent')
 
@@ -553,6 +563,10 @@ class Sprite:
         if on != self.through:
             msg(self.handle, 'setIgnoresMouseEvents:', on, restype=None, argtypes=(c_bool,)); self.through = on
 
+def open_layered(h):
+    """Windows 版直接交點陣圖給系統用的（platform_win.Layered）。Mac 的本體和塔畫在 Sprite，用不到"""
+    return None
+
 def focus_window(h):
     try:
         msg(nsapp(), 'activateIgnoringOtherApps:', True, restype=None, argtypes=(c_bool,))
@@ -568,6 +582,14 @@ def is_foreground(h):
 
 def timer_begin(): pass                  # Windows 要把計時器調成 1ms，Mac 不用
 def timer_end(): pass
+
+def window_pixels(h, w, height):
+    """自我測試用（Windows 版抓視窗真正顯示的內容）。Mac 沒做，回傳 None，主程式會跳過"""
+    return None
+
+def window_at(x, y): return None             # 同上
+def screen_pixel(x, y): return None          # 同上
+def gdi_objects(): return 0                  # GDI 只有 Windows 有
 
 def simulate_key(vk):
     """自我測試用：假裝按了 vk（只限註冊成全域熱鍵的切換鍵，走真的熱鍵那條路）。真的模擬按鍵要「輔助使用」權限，不做；

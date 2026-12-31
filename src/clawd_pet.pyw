@@ -90,30 +90,35 @@ ITEM_COL = {'g': '#9a9aa8', 'h': '#d0d0dc', 'd': '#6f6f7e',            # 石頭�
             'w': '#f4efe0', 's': '#cfc4a8',                            # 骨頭白／陰影
             'o': '#ff9a3c', 'r': '#e0701e', 'l': '#6ccf5a',            # 蘿蔔橘／深橘／葉綠
             'c': '#7be8ff', 'i': '#eaffff', 'b': '#3fb0d8',            # 寶石青／亮點／暗面
-            'y': '#ffd84a', 'p': '#fff4a8', 'k': '#c99a1c'}            # 硬幣金／亮／暗
+            'G': '#ffd84a', 'L': '#fff2a8', 'D': '#c99a1c', 'W': '#fffaf0'}   # 金幣：正面／左上亮邊／右下暗邊／刻痕的亮面
 ITEMS = {
     'rock':   ['.hgg.', 'hgggg', 'gggdd', '.ddd.'],
     'bone':   ['ww...ww', '.wwwww.', 'ww.s.ww'],
     'carrot': ['l.l.l', '.lll.', 'ooooo', '.orro', '.oro.', '..o..'],
     'gem':    ['.iccc.', 'iccccb', '.cccb.', '..cb..'],
-    'coin':   ['.yyy.', 'ypyyk', 'yykyk', '.kkk.'],
+    # 左上亮、右下暗，中間一亮一暗是刻痕。不要整圈深框＋深色直條，會像一顆眼睛
+    'coin':   ['...LLLL...', '.LLLGGLLD.', '.LGGGGGGD.', 'LLGGWDGGDD', 'LGGGWDGGGD',
+               'LGGGWDGGGD', 'LLGGWDGGDD', '.LGGGGGGD.', '.DDDGGDDD.', '...DDDD...'],
 }
 ITEM_KINDS = list(ITEMS) + ['worm']                # 蚯蚓是會扭的，另外畫
+BIG_ITEMS = ('coin',)                              # 太大一隻手拿不動：雙手舉在頭上（show_pose 的 lift）
 
 
 # 夢泡泡是白底：骨頭原本的米白色會看不見，換深一點的
 DREAM_COL = dict(ITEM_COL, w='#d2b67e', s='#a98a52')
+DREAM_ITEMS = {'coin': ['.LLLL.', 'LGGGGD', 'LGWDGD', 'LGWDGD', 'LGGGGD', '.DDDD.']}   # 泡泡裡空間小，金幣用小一號的
 
 
-def draw_item(gr, kind, x, y, now, dx=0, dy=0, cols=ITEM_COL):
-    """在 (x, y)（小東西的底部中央）畫 kind。dx、dy 是被丟出去時的偏移"""
+def draw_item(gr, kind, x, y, now, dx=0, dy=0, dream=False):
+    """在 (x, y)（小東西的底部中央）畫 kind。dx、dy 是被丟出去時的偏移；dream：畫在夢泡泡裡"""
     x, y = x + dx, y + dy
     if kind == 'worm':                             # 一隻粉紅蚯蚓，6 節輪流上下扭
         for i in range(6):
             gr.px(x - 3 + i, y - 2 + round(math.sin(now * 12 + i * 1.1)), 1, 1, '#e88fa0' if i % 2 else '#c4607a')
         return
-    rows = ITEMS.get(kind)
+    rows, cols = ITEMS.get(kind), DREAM_COL if dream else ITEM_COL
     if not rows: return
+    if dream: rows = DREAM_ITEMS.get(kind, rows)
     h, w = len(rows), len(rows[0])
     for j, r in enumerate(rows):
         for i, ch in enumerate(r):
@@ -314,7 +319,9 @@ def draw_clawd(gr, x, y, p, legs):
     gr.px(x + 14, top + 1, 1, h - 2, SIDE)
     gr.px(x + 2, bot, 12, 1, SH)
     al, ar = p.get('al', 0), p.get('ar', 0)
-    if not p.get('noarms'):                        # noarms：圖示小尺寸用，拿掉細手讓身體更大
+    if 'lift' in p:                                # 雙手扶著頭上的大東西（金幣）兩側，跟著一起上下
+        for hx in (x + 1, x + 13): gr.px(hx, top - 4 - p['lift'], 2, 1, BODY); gr.px(hx, top - 3 - p['lift'], 2, 1, SH)
+    elif not p.get('noarms'):                        # noarms：圖示小尺寸用，拿掉細手讓身體更大
         gr.px(x - 1, top + 3 + al, 2, 1, BODY); gr.px(x - 1, top + 4 + al, 2, 1, SH)
         gr.px(x + 15, top + 3 + ar, 2, 1, BODY); gr.px(x + 15, top + 4 + ar, 2, 1, SH)
     if p.get('grab'):                              # 爬出來：手往外伸、扒住地面
@@ -373,7 +380,8 @@ def compose(p, now, effects=()):
     y0 = GH - 8 - legs - p.get('hop', 0) + p.get('sink', 0)   # sink：鑽進地裡幾格，超出畫布底的部分自然被裁掉
     top = draw_clawd(gr, X0, y0, p, legs)
     if p.get('item'):                              # 左手舉著從地底挖到的小東西（item_dx/dy：丟出去時的偏移）
-        draw_item(gr, p['item'], X0, top + 3 + p.get('al', 0), now, p.get('item_dx', 0), p.get('item_dy', 0))
+        ix, iy = (X0 + 8, top - 2 - p.get('lift', 0)) if p['item'] in BIG_ITEMS else (X0, top + 3 + p.get('al', 0))   # 大的頂在頭上正中間
+        draw_item(gr, p['item'], ix, iy, now, p.get('item_dx', 0), p.get('item_dy', 0))
     hole = p.get('hole', 0)                        # 地洞寬幾格（0 = 沒有洞）
     if hole >= 10:                                 # 洞口兩邊的小土堆
         hx = FEETX - hole // 2
@@ -429,7 +437,7 @@ def compose(p, now, effects=()):
         if stage >= 2: gr.px(X0 + 16, top - 4, 2, 1, CLOUD)
         if stage >= 3:
             gr.px(X0 + 13, top - 13, 10, 8, CLOUD); gr.px(X0 + 12, top - 12, 12, 6, CLOUD)
-            draw_item(gr, kind, X0 + 18, top - (8 if kind in ('bone', 'worm') else 7), dt, cols=DREAM_COL)
+            draw_item(gr, kind, X0 + 18, top - (8 if kind in ('bone', 'worm') else 7), dt, dream=True)
     gr.outline()
     z = p.get('zzz')                               # 睡覺的兩個 Z 接連往上飄：值 = 飄到第幾秒（True = 照現在的時間）
     if z is not None and z is not False:           # Z 用陰影不用外框，字中間才不會被填滿
@@ -594,6 +602,13 @@ def burrow_pose(phase, t):
 
 def show_pose(kind, t, dur):
     """爬出來後舉著小東西給你看（kind = 小東西，t = 經過秒數，dur = 總長）。最後 TOSS_T 秒把它丟到旁邊"""
+    if kind in BIG_ITEMS:                          # 雙手從頭頂慢慢撐高（lift = 高幾格），丟的時候拋遠一點，才不會從臉上掃過去
+        if t < 0.3: return {'eyes': 'wide', 'item': kind, 'lift': int(t / 0.1) - 2, 'hop': 1 if t < 0.12 else 0}
+        if t < dur - TOSS_T: return {'eyes': 'happy', 'blush': True, 'item': kind, 'lift': int(t * 3) % 2}
+        u = (t - (dur - TOSS_T)) / TOSS_T
+        p = {'eyes': 'open', 'item': kind, 'item_dx': -round(26 * u), 'item_dy': round(-10 * u + 26 * u * u)}
+        if u <= 0.2: p['lift'] = 0
+        return p
     if t < 0.3:                                    # 咦？挖到東西了：大眼、手慢慢舉高、小跳一下
         return {'eyes': 'wide', 'al': -(1 + int(t / 0.1)), 'ar': 0, 'item': kind, 'hop': 1 if t < 0.12 else 0}
     if t < dur - TOSS_T:                           # 開心舉著，輕輕上下晃
@@ -715,7 +730,9 @@ def fidget_pose(kind, t):
 RAINBOW_EVERY = 600        # 彩虹 RGB 變色：平均 10 分鐘一次
 ZEROG_EVERY = 600          # 無重力飄 30 秒：平均 10 分鐘一次
 
-PET_DECAY, PET_THRESHOLD = 120, 160   # 摸摸頭：游標在身上每秒要動超過 PET_DECAY px 才會累積，累積到 PET_THRESHOLD px 就開心（慢慢摸也行）
+PET_DECAY, PET_THRESHOLD = 120, 240   # 摸摸頭：游標在身上每秒要動超過 PET_DECAY px 才會累積，累積到 PET_THRESHOLD px 就開心（慢慢摸也行）
+PET_MAX = 300                         # 摸摸最多累積到幾 px：停手後大約 (PET_MAX - PET_THRESHOLD) / PET_DECAY + 0.6 秒就不冒愛心了；要比 PET_THRESHOLD 高一些，來回摸到身體外面時才不會斷
+HEARTS, LIGHT = ('pet', 'happy'), ('click', 'q')   # 冒愛心的反應，會被其他反應取代；LIGHT 太輕了，不取代
 LOOK_DELAY = 0.25                   # 眼睛追游標慢幾秒才轉過去（太即時會像在監視你）
 
 # 少量、會回應你行為的小彩蛋（不隨機、不進選單）
@@ -789,6 +806,19 @@ class _RGB(dict):
     def __missing__(self, c): v = self[c] = bytes.fromhex((c or KEY)[1:]); return v
 
 
+class _BGRA(dict):
+    """'#rrggbb' → S 個同色像素的 BGRA（Windows 的 P.Layered 用）；空格和透明色 alpha=0"""
+    def __init__(self, S): self.S = S
+    def __missing__(self, c):
+        if len(self) > 256: self.clear()                 # 彩虹每格有新顏色，太大就清掉免得一直長
+        v = self[c] = (bytes.fromhex(c[1:])[::-1] + b'\xff' if c and c != KEY else b'\0\0\0\0') * self.S; return v
+
+
+def enlarge(rows, px):
+    """畫面整數倍最近鄰放大成 BGRA：橫的每格換成 S 個像素（px 是 _BGRA），直的整列重複 S 次"""
+    return b''.join([b''.join(map(px.__getitem__, row)) * px.S for row in rows])
+
+
 class _At:
     """假的 Tk 事件：只帶游標位置（Mac 的 Sprite 收不到 Tk 事件，輪詢到右鍵時用它叫出選單）"""
     def __init__(self, x, y): self.x_root, self.y_root = x, y
@@ -817,10 +847,11 @@ class App:
         r.configure(bg=KEY)
         r.attributes('-topmost', True)
         self.cv = tk.Canvas(r, bg=KEY, highlightthickness=0, bd=0)
-        P.make_transparent(r, self.cv, KEY)
         self.cv.pack()
         self.img_item = self.cv.create_image(0, 0, anchor='nw')   # 整個畫面就這一個 item，圖在 apply_size() 建
         self.img = None; self.rgb = _RGB()
+        # Windows：平常把點陣圖直接交給系統（self.lw）；不能用才用 Tk 圖片（self.img）＋透明色，見 open_output()
+        self.lw = self.tw_lw = None; self.bgra = self.bgra2 = {}; self.hwnd = None      # tw_lw、bgra2：頭上的塔用的
         # Mac：本體和塔畫在原生視窗（P.Sprite），Tk 的 root 一直藏著，只拿來跑 mainloop、當小屋和選單的主人
         self.sprite = P.Sprite() if P.NATIVE_SPRITE else None
         self.rgba = {}; self.cur_rows = None                       # Sprite 用：顏色 → RGBA 快取、目前這格（滑鼠點到哪用）
@@ -856,7 +887,7 @@ class App:
         self.vx = self.vy = 0.0; self.air = True
         self.held = False; self.press = None; self.hist = []; self.held_t = 0
         self.beh = 'idle'; self.beh_until = now + 1.5; self.walk_dir = 1
-        self.pet_meter = 0.0
+        self.pet_meter = 0.0; self.heart_flags = (False,) * 9; self.heart_talk = None   # 摸了多少；check_hearts 上一格看到的狀況
         self.topmost_t = 0
         self.hidden = False; self.fs_check_t = 0
         self.burrow = None         # 全螢幕躲起來的動畫：('down' 鑽下去 | 'up' 爬出來 | 'show' 舉著小東西, 開始時間)
@@ -904,19 +935,19 @@ class App:
         self.alive = True; self.frames = 0; self.t_start = time.perf_counter()
         self.perf = [0.0, 0.0, 0]                  # 效能量測：step 總秒數、其中 render 總秒數、格數（--selftest 的效能段落讀）
         self.apply_size()
+        if not self.sprite:                          # 先在螢幕外開好視窗、選好輸出方式，下面 place() 才移進來，不會閃一下
+            r.geometry('+-32000+-32000'); r.deiconify(); self.open_output()
         l, t, rr, b = work_area(cx, cy)
-        if self.mode == 'pet':                       # 登場：從這個螢幕的地板爬出來（視窗顯示前就先畫好還在土裡的第一格）
+        if self.mode == 'pet':                       # 登場：從這個螢幕的地板爬出來（視窗移進螢幕前就先畫好還在土裡的第一格）
             self.fx = random.uniform(l + 150 * self.f, rr - 150 * self.f); self.fy = b
             self.emerge(time.perf_counter())
         else:
             self.fx, self.fy = cx + 40 * self.f, cy + 60 * self.f
+        if not self.sprite: r.update_idletasks()
         self.place()
         if self.sprite:
             self.sprite.show(); self.hwnd = self.sprite.handle
-        else:
-            r.deiconify(); r.update_idletasks()
-            self.hwnd = P.window_handle(self.cv)
-        self.set_clickthrough(self.mode == 'follow')
+            self.set_clickthrough(self.mode == 'follow')
         self.tower_window()
 
         self.cv.bind('<ButtonPress-1>', self.on_press)
@@ -952,14 +983,32 @@ class App:
     def apply_size(self):
         base = ([2, 3, 4] if self.mode == 'follow' else [3, 4, 5])[self.size]
         self.S = max(2, round(base * self.f))
-        self.cv.config(width=GW * self.S, height=GH * self.S)
+        if not self.lw: self.cv.config(width=GW * self.S, height=GH * self.S)
         if self.sprite: self.sprite.resize(GW * self.S, GH * self.S)
-        self.last_key = None; self.geom = None
-        # 顯示用的圖整個程式只有這一張（換大小時重建），render() 把新畫面複製進去。
-        # self.img 一定要留著參考：PhotoImage 被 Python 回收時 Tk 的圖也會被刪掉，畫面就空了
+        self.last_key = None; self.geom = None; self.bgra = _BGRA(self.S)
+        self.make_img()
+        self.tower_resize()
+
+    def make_img(self):
+        """Tk 圖片輸出用：整個程式只有這一張（換大小時重建），render() 把新畫面複製進去。
+        self.img 一定要留著參考：PhotoImage 被 Python 回收時 Tk 的圖也會被刪掉，畫面就空了"""
+        if self.sprite or self.lw or not self.hwnd: self.cv.itemconfigure(self.img_item, image=''); self.img = None; return
         self.img = tk.PhotoImage(master=self.root, width=GW * self.S, height=GH * self.S)
         self.cv.itemconfigure(self.img_item, image=self.img)
-        self.tower_resize()
+
+    def open_output(self, layered=True):
+        """選本體的畫面怎麼輸出：layered＝直接把點陣圖交給系統（P.Layered，省 CPU）；不行就用 Tk 圖片＋透明色。
+        開程式時叫一次，之後交不出去時再叫一次改用 Tk。兩種不能混用，所以先設好透明色、再開 P.Layered；hwnd 保險起見重新拿"""
+        if self.lw: self.lw.close(); self.lw = None
+        P.make_transparent(self.root, self.cv, '' if layered else KEY)
+        self.root.update_idletasks()
+        self.hwnd = P.window_handle(self.cv)
+        if layered:
+            self.lw = P.open_layered(self.hwnd)
+            if not self.lw: self.open_output(False); return
+        self.spin_run.clear(); self.make_img()
+        self.set_clickthrough(self.mode == 'follow')
+        self.last_key = self.geom = None                 # 下一格整張重畫、重設位置
 
     def set_clickthrough(self, on):
         if self.sprite: self.sprite.set_clickthrough(on)   # 桌寵模式時 sprite_mouse 每格會再依游標位置調整
@@ -968,20 +1017,32 @@ class App:
     def place(self):
         S = self.S
         x, y = round(self.fx - FEETX * S), round(self.fy - GH * S) + self.spin_off * S
+        if self.lw: self.place_layered(x, y); return
         if bool(self.spin_off) != bool(self.placed_off) and not self.sprite:
             self.root.update_idletasks()     # 剛換成／換回自轉的畫法：先讓新畫面上去再移視窗，才不會閃一下
         self.placed_off = self.spin_off
         if self.sprite:
             if (x, y) != self.geom: self.sprite.move(x, y); self.geom = (x, y)
             return
-        if self.geom is None or not getattr(self, 'hwnd', None):
-            self.root.geometry(f'{GW * S}x{GH * S}+{x}+{y}'); self.geom = (x, y)
+        if self.geom is None:
+            self.root.geometry(f'{GW * S}x{GH * S}+{x}+{y}'); self.root.update_idletasks(); self.geom = (x, y)     # 馬上套用，不然會被定時置頂蓋掉、留在舊位置
         elif (x, y) != self.geom:            # Windows：直接叫系統移視窗，比 tkinter 的 geometry 快很多
             P.move_window(self.root, self.hwnd, x, y)
             self.geom = (x, y)
 
+    def place_layered(self, x, y):
+        """圖和位置一次交給系統，所以換畫法、換大小都不會閃。這樣移動時 Tk 不知道視窗在哪裡，叫 Tk 改大小一定要連位置一起給，不然會被搬回舊的地方"""
+        lw = self.lw
+        if (x, y) == self.geom and not lw.dirty: return
+        if lw.present(x, y, self.geom is None):
+            if self.geom is None:                        # 換了大小：Tk 裡面的畫布也要一樣大，才收得到滑鼠
+                w, h = GW * self.S, GH * self.S
+                self.cv.config(width=w, height=h); self.root.geometry(f'{w}x{h}+{x}+{y}'); self.root.update_idletasks()
+            self.geom = (x, y)
+        elif lw.broken(): log('畫面交不出去（UpdateLayeredWindow），改用 Tk 圖片'); self.open_output(False)
+
     def render(self, pose, now):
-        """把整格畫面做成 1 倍大的 PPM 小圖，再用 Tk 的 copy -zoom 整數倍放大複製進顯示用的那張圖（self.img）"""
+        """把整格畫面放大成 BGRA 交給 self.lw；用 Tk 圖片時做成 1 倍大的 PPM 小圖，再用 copy -zoom 整數倍放大複製進 self.img"""
         t0 = time.perf_counter()
         try: self._render(pose, now)
         finally: self.perf[1] += time.perf_counter() - t0
@@ -1010,6 +1071,7 @@ class App:
             self.cur_rows = rows
             if len(self.rgba) > 256: self.rgba.clear()     # 彩虹每格有新顏色，太大就清掉
             self.sprite.set_image(GW, GH, rgba_bytes(rows, self.rgba)); return
+        if self.lw: self.lw.draw(GW * self.S, GH * self.S, enlarge(rows, self.bgra)); return
         rgb = self.rgb                         # '#rrggbb' → 3 bytes；彩虹每格有新顏色，太大就清掉免得一直長
         if len(rgb) > 256: rgb.clear()
         small = P.photo_from_ppm(tk, self.root, PPM_HEAD + b''.join(map(rgb.__getitem__, chain.from_iterable(rows))), KEY)   # Mac：透明色換成真的透明（alpha）
@@ -1031,15 +1093,16 @@ class App:
         if rects is None:
             if len(self.spin_rects) > 64: self.spin_rects.clear()
             rects = self.spin_rects[rows] = grid_rects(rows)
-        W, H = GW * S, GH * S; bpp = 4 if self.sprite else 3
+        W, H = GW * S, GH * S; bpp = 4 if self.sprite or self.lw else 3
         if len(self.spin_run) > 64: self.spin_run.clear()
         def run(c):
             c = cmap.get(c, c); r = self.spin_run.get((c, S))
-            if r is None: r = self.spin_run[(c, S)] = (bytes.fromhex(c[1:]) + b'\xff' * (bpp - 3)) * W
+            if r is None: r = self.spin_run[(c, S)] = self.bgra[c] * GW if self.lw else (bytes.fromhex(c[1:]) + b'\xff' * (bpp - 3)) * W
             return r
-        buf = bytearray(W * H * 4) if self.sprite else bytearray(bytes.fromhex(KEY[1:]) * (W * H))
+        buf = bytearray(W * H * 4) if bpp == 4 else bytearray(bytes.fromhex(KEY[1:]) * (W * H))
         spin_raster(buf, bpp, S, rects, ang, grid_rects(badge) if badge else (), run)
         if self.sprite: self.sprite.set_image(W, H, bytes(buf)); return   # Mac：圖和視窗一樣大，原生視窗照 1:1 顯示
+        if self.lw: self.lw.draw(W, H, buf); return
         big = P.photo_from_ppm(tk, self.root, b'P6 %d %d 255 ' % (W, H) + buf, KEY)
         self.root.tk.call(self.img, 'copy', big, '-compositingrule', 'set')
 
@@ -1084,7 +1147,7 @@ class App:
         self.stop_zerog(False)                # 飄到一半切模式：無重力結束，切回來時不會接著飄
         self.apply_size()
         self.set_clickthrough(m == 'follow')
-        self.held = False; self.press = None; self.sleeping = False
+        self.held = False; self.press = None; self.sleeping = False; self.launch = None     # 蹲到一半切模式：不跳了
         if self.burrow and self.burrow[0] in ('up', 'show'): self.burrow = None   # 爬到一半換模式：直接出來
         self.carry = None
         self.fprev = cursor()                 # 跟隨模式算游標速度用
@@ -1364,6 +1427,7 @@ class App:
     # 「點一下跳一下」是最輕的反應，可以被其他反應蓋掉（不然連點兩下的愛心會被擋掉）
     def react(self, kind, dur, fx=None, hop=False):
         now = time.perf_counter()
+        if kind not in HEARTS + LIGHT: self.stop_hearts()   # 暈、嚇到、生氣…：取代愛心
         if now < self.react_until and self.react_kind != 'click':
             if kind == self.react_kind == 'pet': self.react_until = now + dur   # 一直摸就一直開心
             return False
@@ -1371,6 +1435,20 @@ class App:
         self.effects = [(fx, now)] if fx else []
         if hop: self.hop_t = now
         return True
+
+    def stop_hearts(self):
+        """不冒愛心了，摸摸也從頭算：要重新摸夠才會再冒"""
+        self.pet_meter = 0.0
+        if self.react_kind in HEARTS: self.react_until = 0; self.effects = []; self.react_kind = None
+
+    def check_hearts(self, now):
+        """每格一次：冒愛心時發生別的事（下面任何一項剛開始，或模式、Claude 連動狀態變了）就停。
+        busy 期間摸摸也不累積：被拎著、在空中時游標本來就在身上，不是在摸"""
+        busy = (self.held, self.air, bool(self.launch), bool(self.zerog_until), bool(self.burrow), self.hidden, self.fleeing, self.menu is not None)
+        flags = busy + (now < self.cc_oops_until,); talk = (self.mode, self.cc_state)
+        if talk != self.heart_talk or any(b and not a for a, b in zip(self.heart_flags, flags)): self.stop_hearts()
+        elif any(busy): self.pet_meter = 0.0
+        self.heart_flags, self.heart_talk = flags, talk
 
     def welcome(self, now):
         """你離開很久又回來了 → 揮手。飄著、在空中、被拎著、準備起跳時不觸發；睡著的先醒來"""
@@ -1450,6 +1528,9 @@ class App:
         except Exception: pass
         try: P.timer_end()
         except Exception: pass
+        for lw in (self.lw, self.tw_lw):
+            if lw: lw.close()
+        self.lw = self.tw_lw = None
         self.root.destroy()
 
     def menu_items(self):
@@ -1723,6 +1804,7 @@ class App:
                 self.come_back(now, cx, cy)
         # 叫回來（Ctrl+Alt+H）：躲起來、鑽地途中也要聽得到，所以放在最前面
         if self.combo_hit(RECALL_VK): self.recall(); now = time.perf_counter()
+        self.check_hearts(now)
         if self.hidden: self.in_t = now; return                  # 躲起來的時間不算「離開」，回來不會誤觸歡迎
         if self.sprite: self.sprite_mouse(cx, cy)
         if self.burrow:
@@ -1866,7 +1948,8 @@ class App:
         """開始從地裡爬出來，偶爾帶著小東西（啟動登場、全螢幕結束回來共用）。
         先把位置和第一格（還在地下）準備好，呼叫的地方再顯示視窗，才不會閃一下"""
         self.land_at_spot(now); self.burrow = ('up', now)
-        self.carry = random.choice(ITEM_KINDS) if random.random() < CARRY_CHANCE else None
+        kinds = [k for k in ITEM_KINDS if not (self.tower and k in BIG_ITEMS)]     # 頭上疊著小 Clawd 時沒地方舉大的
+        self.carry = random.choice(kinds) if random.random() < CARRY_CHANCE else None
         self.render(burrow_pose('up', 0), now)
 
     def come_back(self, now, cx, cy):
@@ -2266,7 +2349,7 @@ class App:
 
         # 摸摸頭：游標在身上來回移動
         over = abs(cx - self.fx) < 8 * S and self.fy - 11 * S < cy < self.fy
-        if over and not lb: self.pet_meter += dist
+        if over and not lb: self.pet_meter = min(PET_MAX * f, self.pet_meter + dist)
         self.pet_meter = max(0.0, self.pet_meter - PET_DECAY * f * dt)
         petting = self.pet_meter > PET_THRESHOLD * f
         if petting and self.beh != 'sleep': self.react('pet', 0.6)
@@ -2365,28 +2448,36 @@ class App:
         if self.tw is None: return
         w, h = TW * self.S2, self.TH * self.S2
         if self.sprite: self.tw.resize(w, h); return
+        if self.tw_lw: self.bgra2 = _BGRA(self.S2); return   # 大小由 present() 決定；點擊一律穿過，Tk 的畫布不用跟著變
         self.tw_cv.config(width=w, height=h)
         self.tw_img = tk.PhotoImage(master=self.root, width=w, height=h)   # 一樣要留著參考
         self.tw_cv.itemconfigure(self.tw_item, image=self.tw_img)
         self.tw.geometry(f'{w}x{h}')
 
-    def tower_window(self):
+    def tower_window(self, layered=True):
         """開程式時就建好塔的視窗再藏起來：之後只用 SetWindowPos 顯示／隱藏（不會搶走你視窗的焦點）"""
         if self.sprite:                                  # Mac：一樣用原生視窗，點擊一律穿透
             self.tw = P.Sprite(); self.tw_hwnd = self.tw.handle; self.tw_shown = False
             self.tower_resize(); return
+        # layered：和本體的 open_output() 一樣，先試直接交點陣圖，不行就重開一個用 Tk 圖片的
+        if self.tw_lw: self.tw_lw.close(); self.tw_lw = None
+        if self.tw: self.tw.destroy()
         w = self.tw = tk.Toplevel(self.root)
         w.overrideredirect(True); w.configure(bg=KEY)
         w.attributes('-topmost', True)
         self.tw_cv = tk.Canvas(w, bg=KEY, highlightthickness=0, bd=0); self.tw_cv.pack()
-        P.make_transparent(w, self.tw_cv, KEY)
+        if not layered: P.make_transparent(w, self.tw_cv, KEY)
         self.tw_item = self.tw_cv.create_image(0, 0, anchor='nw')
-        self.tower_resize()
+        if not layered: self.tower_resize()
         w.geometry(f'+{-32000}+{-32000}')
         w.update_idletasks()
         h = self.tw_hwnd = P.window_handle(self.tw_cv)
         P.setup_tower(w, h)                                          # 點擊一律穿過（不擋到本體和你的視窗），套用樣式並隱藏
         self.tw_shown = False
+        if not layered: return
+        self.tw_lw = P.open_layered(h)
+        if self.tw_lw: self.tower_resize()
+        else: self.tower_window(False)
 
     def tower_hide(self):
         if self.tw_shown and self.tw_hwnd:
@@ -2523,15 +2614,22 @@ class App:
             self.tower_render(tower_rows(draws, self.TH, ground), cmap)
         x = round(bx - TCX * S2)
         y = round(gy + self.head_top * S - S - T_BASE * S2)
+        lw = self.tw_lw
+        if lw and (lw.dirty or (x, y) != self.tw_geom) and not lw.present(x, y):
+            if lw.broken(): log('塔的畫面交不出去（UpdateLayeredWindow），改用 Tk 圖片'); self.tower_window(False)
+            return                                                      # 下一格再試（位置和圖都還沒換）
         if not self.tw_shown:
             P.show_window(self.tw, self.tw_hwnd, x, y)                  # 顯示，不搶焦點
             self.tw_shown = True
-        elif (x, y) != self.tw_geom:
+        elif not lw and (x, y) != self.tw_geom:
             P.move_window(self.tw, self.tw_hwnd, x, y)
         self.tw_geom = (x, y)
 
     def tower_render(self, rows, cmap):
-        """同 render()：做成 1 倍大的 PPM，再用 copy -zoom S2 整數倍放大進 self.tw_img"""
+        """同 render()：放大 S2 倍交給 self.tw_lw；用 Tk 圖片時做成 1 倍大的 PPM，再用 copy -zoom S2 整數倍放大進 self.tw_img"""
+        if self.tw_lw:
+            if cmap: rows = [[cmap.get(c, c) for c in row] for row in rows]
+            self.tw_lw.draw(TW * self.S2, len(rows) * self.S2, enlarge(rows, self.bgra2)); return
         if self.sprite:
             if len(self.rgba) > 256: self.rgba.clear()
             self.tw.set_image(TW, len(rows), rgba_bytes(rows, self.rgba, cmap)); return
@@ -2831,6 +2929,8 @@ if __name__ == '__main__':
                 if not app.hk.ok or not P.simulate_key(app.toggle_vk):   # F9 被別的 Clawd（例如正開著的 exe）佔走：不要真的按，會切到那一隻     # Mac 模擬按鍵要「輔助使用」權限：直接走 F9 會走的那條路
                     app.set_mode('pet' if app.mode == 'follow' else 'follow')
             res = []; lock = []
+            def crashed(*exc): app.errors += 1; print('FAIL: 測試中途出錯', ''.join(traceback.format_exception(*exc)))
+            R.report_callback_exception = crashed             # 測試函式自己丟例外也要算錯誤（Tk 預設只印出來，總數還是 0）
             def appear_check():                               # 啟動登場：桌寵模式一開始就在地板的土裡，還沒露出來
                 if app.mode != 'pet': print('appear test: follow mode, skipped'); return
                 m_ = app.mon_at(app.fx) or work_area(app.fx, app.fy - 4)
@@ -2973,11 +3073,12 @@ if __name__ == '__main__':
                             if n != sum(r_.count('#') for r_ in Q_G) or any(ic.c[0][x] == BANG for x in range(GW)): fail('「?」被裁掉了 %.1f' % a)
                     p = frame(True); app.cc_state = 'ask'; p = frame(True)
                     if not p.get('ask') or app.spin_off != SPIN_DY or not app.spin_rows: fail('自轉時沒畫出「?」')
-                    if not app.sprite:
-                        cols = {app.img.get(x, y) for y in range(0, GH * app.S, 2) for x in range(0, GW * app.S, 2)}
-                        cols = {c if isinstance(c, tuple) else tuple(map(int, c.split())) for c in cols}
-                        ok = {tuple(bytes.fromhex(c[1:])) for c in (KEY, OUTLINE, BODY, HI, SH, SIDE, LEG, EYE, BANG)}
+                    if not app.sprite:                        # 視窗真正顯示出來的每個像素（透明的地方抓到的是黑色）
+                        R.update_idletasks(); px = P.window_pixels(app.hwnd, GW * app.S, GH * app.S) or fail('抓不到視窗畫面') or b''
+                        cols = {px[i:i + 3] for i in range(0, len(px), 3)}
+                        ok = {bytes.fromhex(c[1:]) for c in ('#000000', OUTLINE, BODY, HI, SH, SIDE, LEG, EYE, BANG)}
                         if cols - ok: fail('混到別的顏色 %s' % (cols - ok))
+                        if not {bytes.fromhex(c[1:]) for c in ('#000000', BODY, OUTLINE, BANG)} <= cols: fail('自轉的畫面沒有顯示出來 %s' % cols)
                     app.render({'eyes': 'open'}, clock[0]); app.place()
                     if app.spin_off or app.spin_rows or app.last_key[0] == 'spin': fail('沒有換回一般畫法')
                     # 每格畫圖時間（現在的 S，和最大的 10）
@@ -3379,7 +3480,157 @@ if __name__ == '__main__':
                 if app.size != keep[1]: app.set_size(keep[1])
                 if app.mode != keep[0]: app.set_mode(keep[0])
                 print('feature test: done')
-            R.after(5495, feature_test)
+            def heart_test():                                 # 冒愛心：持續摸不中斷；別的事一發生就停，而且不會自己再冒
+                def fail(msg): app.errors += 1; print('heart FAIL:', msg)
+                g = globals(); real = {k: g[k] for k in ('cursor', 'key_down', 'fullscreen_app', 'time')}
+                keep = dict(vars(app)); keep_cfg = dict(app.cfg)
+                clock = [real['time'].perf_counter()]; mouse = [0, 0]; H = 1 / 60
+                class Clock:                                  # 假的時間、滑鼠：不等、也不受使用者的滑鼠影響
+                    perf_counter = staticmethod(lambda: clock[0])
+                    def __getattr__(self, k): return getattr(real['time'], k)
+                g.update(cursor=lambda: tuple(mouse), key_down=lambda vk: False, fullscreen_app=lambda h: False, time=Clock())
+                app.cc_poll = app.welcome = app.save = app.roll_rare = lambda *a: None
+                def frame(dx=0, dy=0): clock[0] += H; mouse[0] += dx; mouse[1] += dy; app.step()
+                def hearts(): return app.reaction(clock[0]) in HEARTS or app.pet_meter > PET_THRESHOLD * app.f or any(k == 'heart' for k, _ in app.effects)
+                def begin():
+                    l_, t_, r_, b_ = work_area(0, 0)
+                    app.mode = 'pet'; app.held = app.air = app.hidden = app.fleeing = app.sleeping = False; app.press = app.burrow = app.launch = app.menu = app.carry = None
+                    app.zerog_until = app.dnd_until = app.cc_oops_until = app.rainbow_until = app.react_until = app.huh_end = app.setup_at = 0
+                    app.on = app.on_rect = app.on_seg = app.cc_state = app.react_kind = None; app.tower = []; app.effects = []; app.reversals = []; app.pokes = []
+                    app.perch = False; app.plats = []; app.pet_meter = 0.0; app.vx = app.vy = 0.0; app.err_pending = False
+                    app.fx, app.fy = (l_ + r_) / 2, b_; app.beh = 'idle'; app.beh_until = clock[0] + 999; app.last = app.last_act = app.in_t = clock[0]
+                    mouse[:] = [app.fx, app.fy - 5 * app.S]; app.prev_c = tuple(mouse); frame()
+                def rub(secs, speed=600):                     # 在身上來回摸，回傳 (多久開始冒, 中間斷了幾格)
+                    first = None; gap = 0; d = 1
+                    for i in range(int(secs / H)):
+                        if abs(mouse[0] + d * speed * app.f * H - app.fx) > 6 * app.S: d = -d
+                        frame(d * speed * app.f * H)
+                        if app.reaction(clock[0]) == 'pet': first = i * H if first is None else first
+                        elif first is not None: gap += 1
+                    return first, gap
+                def still(name, secs=4):                      # 游標停著不動：一格都不能冒
+                    for i in range(int(secs / H)):
+                        frame()
+                        if hearts(): fail('%s：第 %d 格又冒愛心' % (name, i)); return
+                try:
+                    took = []
+                    for speed in (600, 200):
+                        begin(); first, gap = rub(6, speed); took.append(first)
+                        if first is None or gap: fail('一直摸（%d px/s）沒冒或中斷 %s' % (speed, (first, gap)))
+                    begin(); app.cc_state = 'type'; frame()
+                    if rub(3)[0] is None: fail('連動狀態沒變時摸不出愛心')
+                    begin(); rub(20); n = 0                   # 摸很久再停手：很快就停
+                    while hearts() and n < 600: frame(); n += 1
+                    if n * H > (PET_MAX - PET_THRESHOLD) / PET_DECAY + 0.7: fail('停手後還冒了 %.1f 秒' % (n * H))
+                    for shake in (False, True):               # 拎起（甩動）→ 放開 → 落地
+                        begin(); rub(3); app.on_press(None); mouse[1] -= 60 * app.f; app.on_motion(None)
+                        if not app.held: fail('沒有拎起來')
+                        for i in range(60): frame((40 if i // 6 % 2 else -40) * app.f if shake else 0, -2 * app.f)
+                        if hearts(): fail('拎著時還在冒愛心')
+                        app.on_release(None); n = 0
+                        while (app.air or n < 2) and n < 600: frame(); n += 1; mouse[:] = [app.fx, app.fy - 5 * app.S]; app.prev_c = tuple(mouse)
+                        if app.air: fail('沒有落地')
+                        still('甩完落地' if shake else '拎起放下')
+                    begin(); app.press = (*mouse, clock[0]); app.on_release(None)      # 點一下的愛心也一樣
+                    if app.reaction(clock[0]) != 'happy': fail('點一下沒有愛心')
+                    app.fall_off(0); app.fy -= 60 * app.f; frame(); still('點一下後掉落', 2)
+                    acts = {'起跳': lambda: app.launch_to(app.fx + 50, app.fy - 50 * app.f, clock[0]), '鑽地': lambda: setattr(app, 'burrow', ('down', clock[0])),
+                            '躲起來': app.hide_now, '無重力': lambda: app.start_zerog(clock[0]), '換模式': lambda: app.set_mode('follow'),
+                            '連動開始': lambda: setattr(app, 'cc_state', 'ask'), '連動出錯': lambda: setattr(app, 'cc_oops_until', clock[0] + 1)}
+                    for name, act in acts.items():
+                        begin(); rub(3)
+                        if not hearts(): fail(name + '：一開始就沒有愛心')
+                        act(); frame(); frame(); still(name, 1)
+                        if app.hidden: app.come_back(clock[0], *mouse)
+                        if app.mode != 'pet': app.set_mode('pet')
+                    for kind in ('dizzy', 'startle', 'huff', 'trip', 'stretch', 'switch'):
+                        begin(); rub(3)
+                        if not app.react(kind, 1.0) or app.reaction(clock[0]) != kind: fail(kind + ' 沒有取代愛心')
+                        still(kind, 3)
+                    print('heart test: done, first heart %s s' % ' / '.join('%.2f' % x for x in took if x is not None))
+                finally:
+                    g.update(real); keep['errors'] = app.errors
+                    for k in ('cc_poll', 'welcome', 'save', 'roll_rare'): vars(app).pop(k, None)
+                    vars(app).update(keep); app.cfg.clear(); app.cfg.update(keep_cfg); app.last = time.perf_counter()
+                    app.apply_size(); app.set_clickthrough(app.mode == 'follow'); app.render({'eyes': 'open'}, time.perf_counter()); app.place()
+            R.after(5448, heart_test)
+            def last_tests():                                 # 前一個完全跑完才排下一個：feature_test 裡的 R.update() 會連排好的計時器一起跑，不能讓它們疊在一起
+                try: feature_test()
+                finally: R.after(200, output_then_perf)
+            def output_then_perf():
+                try: output_test()
+                finally: R.after(0, perf_phase)
+            R.after(5495, last_tests)
+            def output_test():                                # 畫面輸出：視窗真正顯示的內容和 compose() 逐像素比、點擊穿透、藏起來再出現、GDI 洩漏、交不出去時的退路
+                def fail(msg): app.errors += 1; print('output FAIL:', msg)
+                if app.sprite: print('output test: skipped (native sprite)'); return
+                keep = dict(vars(app)); keep_cfg = dict(app.cfg)
+                def expect(rows, S):                          # 照定義放大（不用 render() 的寫法）：每個螢幕像素 = 它所在那一格的顏色
+                    rgb = [[bytes.fromhex(c[1:]) if c and c != KEY else b'\0\0\0' for c in row] for row in rows]
+                    return b''.join(rgb[y // S][x // S] for y in range(len(rows) * S) for x in range(len(rows[0]) * S))
+                def check(tag, hwnd, rows, S, pos):
+                    w, h = len(rows[0]) * S, len(rows) * S; want = expect(rows, S)
+                    for _ in range(10):                       # Tk 圖片要等 Tk 重畫、桌面更新後才看得到，最多等 10 次；最後一定要每個像素都對
+                        pump_window_events(R); R.update_idletasks(); got = P.window_pixels(hwnd, w, h)
+                        if got == want: break
+                    if got != want: fail('%s：畫面不對，差 %s 個像素' % (tag, sum(got[i:i + 3] != want[i:i + 3] for i in range(0, len(want), 3)) if got else '全部'))
+                    r_ = P.RECT(); P.user32.GetWindowRect(hwnd, P.ctypes.byref(r_))
+                    if (r_.l, r_.t, r_.r - r_.l, r_.b - r_.t) != (*pos, w, h): fail('%s：視窗位置或大小不對 %s，應該是 %s' % (tag, (r_.l, r_.t, r_.r - r_.l, r_.b - r_.t), (*pos, w, h)))
+                poses = [{'eyes': 'open'}, {'sit': True, 'eyes': 'closed', 'zzz': 1.2}, {'eyes': 'happy', 'blush': True, 'hop': 3}, burrow_pose('down', 0.5)]
+                def look(tag):
+                    for p in poses:
+                        app.render(p, 5.0); app.place(); check(tag, app.hwnd, compose(p, 5.0, ()).c, app.S, app.geom)
+                    app.render(poses[0], 5.0); app.place(); R.update_idletasks(); P.keep_on_top(app.hwnd); P.window_pixels(app.hwnd, 1, 1)
+                    S = app.S; x, y = app.geom                # 身體點得到、透明的角落點不到
+                    if P.window_at(x + FEETX * S, y + (GH - 7) * S) != app.hwnd: fail(tag + '：點不到身體')
+                    if P.screen_pixel(x + FEETX * S, y + (GH - 7) * S) != bytes.fromhex(BODY[1:]): fail(tag + '：身體在螢幕上的顏色不對（透出後面的東西？）')
+                    if app.lw and not set(app.lw.view[3::4]) <= {0, 255}: fail(tag + '：有半透明的像素')
+                    if P.window_at(x + 1, y + 1) == app.hwnd: fail(tag + '：透明的地方沒有穿透')
+                try:
+                    l_, t_, r_, b_ = work_area(0, 0)
+                    app.mode = 'pet'; app.held = app.air = app.hidden = False; app.burrow = None; app.effects = []; app.rainbow_until = 0; app.tower = []
+                    app.fx, app.fy = (l_ + r_) / 2, (t_ + b_) / 2; app.apply_size(); app.set_clickthrough(False)
+                    want_lw = not P.IS_MAC and not os.environ.get('CLAWD_TK_IMAGE')
+                    if bool(app.lw) != want_lw or bool(app.tw_lw) != want_lw: fail('輸出方式不對 %s %s' % (app.lw, app.tw_lw))
+                    for size in (0, 1, 2):
+                        app.size = size; app.apply_size(); look('大小 %d' % size)
+                    for _ in range(5): app.fx += 11; app.place()
+                    check('移動', app.hwnd, compose(poses[0], 5.0, ()).c, app.S, app.geom)
+                    # 移動後換大小：不能被 Tk 搬回舊位置
+                    app.size = 1; app.apply_size(); R.update_idletasks(); look('移動後換大小')
+                    app.hide_now(); app.come_back(5.0, 0, 0); app.burrow = None; app.carry = None; look('藏起來再出現')
+                    w = time.time(); app.tower_sync([(w, 's/a', 'type', 0.0), (w + 1, 's/b', 'search', 0.0)], 5.0, w)      # 塔
+                    drawn = []; tr = app.tower_render; app.tower_render = lambda rows, cmap: (drawn.append(rows), tr(rows, cmap))
+                    for k in range(20): app.tower_step(5.0 + k * 0.05, poses[0])
+                    del app.tower_render
+                    check('塔', app.tw_hwnd, drawn[-1], app.S2, app.tw_geom)
+                    app.tower = []; app.tower_hide()
+                    n0 = P.gdi_objects()
+                    for k in range(30):                       # 反覆換大小、藏起來再出現：GDI 物件不能越來越多
+                        app.size = k % 3; app.apply_size(); app.render(poses[k % 4], 5.0); app.place()
+                        if k % 5 == 0: app.hide_now(); app.come_back(5.0, 0, 0); app.burrow = None
+                    R.update_idletasks()
+                    if P.gdi_objects() > n0 + 5: fail('GDI 物件越來越多 %d -> %d' % (n0, P.gdi_objects()))
+                    if want_lw:                               # 執行到一半交不出去：先每格重試，超過時間改用 Tk 圖片，畫面和點擊都一樣
+                        real_log = LOG_PATH; globals()['LOG_PATH'] = os.devnull
+                        try:
+                            app.size = 1; app.apply_size(); look('弄壞之前'); lw = app.lw; h0, lw.h = lw.h, 1
+                            app.render(poses[2], 5.0); app.place()
+                            if app.lw is not lw or lw.bad is None: fail('失敗一次就放棄了')
+                            lw.h = h0; app.place()
+                            if lw.bad is not None: fail('恢復後沒有重新計時')
+                            check('重試成功', app.hwnd, compose(poses[2], 5.0, ()).c, app.S, app.geom)
+                            lw.h = 1; app.render(poses[0], 5.0); app.place(); lw.bad -= P.LAYERED_GIVE_UP + 1; app.place()
+                            if app.lw or not app.img: fail('一直交不出去卻沒有改用 Tk 圖片')
+                            look('改用 Tk 圖片')
+                        finally: globals()['LOG_PATH'] = real_log
+                        app.open_output(); look('換回來')
+                        if not app.lw or app.img: fail('沒有換回直接輸出')
+                    print('output test: done, %s, GDI %d -> %d' % ('layered' if app.lw else 'tk image', n0, P.gdi_objects()))
+                finally:                                      # 還原；視窗和輸出可能重建過，這幾個不能還原
+                    for k_ in ('hwnd', 'lw', 'tw', 'tw_hwnd', 'tw_lw', 'tw_cv', 'tw_item', 'tw_img', 'img', 'errors', 'bgra', 'bgra2'): keep[k_] = getattr(app, k_, None)
+                    vars(app).pop('tower_render', None); vars(app).update(keep); app.cfg.clear(); app.cfg.update(keep_cfg)
+                    app.tower_hide(); app.apply_size(); app.set_clickthrough(app.mode == 'follow'); app.render({'eyes': 'open'}, time.perf_counter()); app.place()
             # 效能：待機（站著發呆）、睡覺（睡很久了）、走路各量 PERF_DUR 秒：實際 FPS、每格 step／render 平均毫秒、本程序 CPU%
             perf_out = []
             def perf_state(beh):
@@ -3410,7 +3661,6 @@ if __name__ == '__main__':
                         perf_phase(i + 1)
                     R.after(int(PERF_DUR * 1000), done)
                 R.after(PERF_SETTLE, start)
-            R.after(5700, perf_phase)
         app.mainloop()
         if selftest:
             print('hotkey registered:', app.hk.ok, '| mode after toggle presses:', res)

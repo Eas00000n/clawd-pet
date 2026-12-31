@@ -17,7 +17,7 @@ Mac 版一樣只用內建的 tkinter + ctypes，不用 pyobjc。座標都換成�
 
 | 功能 | Windows | Mac |
 |---|---|---|
-| 本體、塔、右鍵選單的透明視窗 | Tk 視窗 + `-transparentcolor` | 原生 NSPanel（`platform_mac.Sprite`） |
+| 本體、塔、右鍵選單的透明視窗 | Tk 視窗；本體和塔直接交點陣圖（`platform_win.Layered`），選單用 `-transparentcolor` | 原生 NSPanel（`platform_mac.Sprite`） |
 | 點擊穿透 | `WS_EX_TRANSPARENT` | 每格看游標是不是在 Clawd 的像素上，在才接收點擊 |
 | 點了不搶前景 | `WS_EX_NOACTIVATE` | NonactivatingPanel |
 | 站在視窗上 | `EnumWindows` | `CGWindowListCopyWindowInfo`（只讀位置、不讀標題，所以不用權限） |

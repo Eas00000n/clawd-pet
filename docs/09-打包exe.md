@@ -27,3 +27,8 @@ $out = "" | & ".\打包.bat"; if ($LASTEXITCODE -eq 0) { Start-Process ".\Clawd\
 
 - `HERE`：打包後 `__file__` 會指到 `_internal` 裡面，所以 exe 版改用 `sys.executable` 所在的資料夾。設定和 `error.log` 因此存在 `Clawd.exe` 旁邊。
 - **只能開一隻**：啟動時（`platform_win.single_instance()`）建立具名 mutex `Local\ClawdDesktopPet`，已經存在就直接結束，免得兩隻互搶 F9。exe 版和 `.pyw` 版算同一隻，所以要測 `.pyw` 版得先關掉 exe 版。`--selftest` 不受限制。
+
+## 發佈到 GitHub
+
+1. **推原始碼**：`git push origin main`。會先自動檢查個資和測試（約半分鐘），沒過就不會推出去。
+2. **發新版 exe（要給別人下載時才做）**：推原始碼不會更新下載區的 zip。先打包，把 `Clawd\` 壓成 `release\Clawd-windows.zip`，**不要放進 `settings.json` 和 `error.log`**（那是自己的設定）；再到 GitHub 的 Releases → Draft a new release，填新的版本號（例如 `v1.2.0`）、寫更新說明、拖進 zip，按 Publish release。

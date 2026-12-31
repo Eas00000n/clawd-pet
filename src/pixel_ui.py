@@ -492,7 +492,7 @@ class PixelMenu:
         if not self.sub_open and self.subitems: self.sub_open = True; self.render()
 
     def close_sub(self):
-        self.sub_job = None
+        self._cancel_sub_close()
         if self.sub_open:
             self.sub_open = False; self.level = 0
             if self.hover and self.hover[0] == 's': self.hover = None
@@ -613,7 +613,7 @@ class PixelMenu:
 
     def _focus_out(self, e):
         # 焦點在視窗內部的元件間移動也會觸發，等一下再確認前景真的不是選單
-        if not self.closed: self.win.after(60, self._check_focus)
+        if not self.closed: self.master.after(60, self._check_focus)     # 排在主視窗：選單先關掉也不會出錯
 
     def _check_focus(self):
         if self.closed or not self.hwnd: return

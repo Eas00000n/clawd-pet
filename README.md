@@ -24,7 +24,7 @@ A pixel-art Clawd that lives on your desktop. It runs on **Windows 10/11** and *
 - **Play with it**: click it, pet it with the cursor, pick it up, shake it, throw it. Click it 10 times in a row and it sulks. It waves hello when you come back after being away.
 - **Do-not-disturb**: let it sleep for 30 min, 60 min or indefinitely.
 - **Hides during fullscreen** apps (games, video) and comes back afterwards.
-- **Battery saver**: drops its frame rate when asleep or idle, and a bit more when a laptop is unplugged.
+- **Light on your CPU**: about 0.3% of one core when idle and 1.4% when walking at 90 FPS (measured on the author's Windows PC). It drops its frame rate when asleep or idle, and a bit more when a laptop is unplugged.
 - **Clawd House**: a pixel-art settings window (right-click Clawd, then "Open Clawd House"). Choose the mode, the size (S/M/L), toggle habits (stand on windows, dodge cursor, cross monitors, hide on fullscreen, rainbow, zero gravity), pick the language and the system options (start with Windows, desktop shortcut, FPS, ...).
 - **Claude Code link (optional plugin)**: Clawd reacts to what Claude Code is doing: types on a tiny keyboard while it edits files, scans with a magnifying glass while it searches, scratches its head when it needs your approval, and sub-agents show up as smaller Clawds stacked on its head.
 - **Languages**: Traditional Chinese, Simplified Chinese, English (follows your system language by default).
@@ -33,7 +33,7 @@ A pixel-art Clawd that lives on your desktop. It runs on **Windows 10/11** and *
 ## Download
 
 - **Windows**: download the latest `Clawd` zip from [GitHub Releases](../../releases), unzip it anywhere, and double-click `Clawd.exe` (keep the `_internal` folder next to it). The first launch asks (optionally) whether to create a desktop shortcut and start with Windows.
-- **macOS**: there is no packaged app yet; run from source. You need Python 3 with **Tk 8.6 or newer** (`brew install python-tk`), then double-click `啟動Clawd.command` in Finder. No system permissions required.
+- **macOS**: there is no packaged app yet; run from source. You need Python 3 with **Tk 8.6 or newer** (`brew install python-tk`), then double-click `啟動Clawd.command` in Finder. No system permissions required. Recent changes have only been tested on Windows; if something breaks on your Mac, please open an issue.
 - **Any platform, from source**: see [Run from source](#run-from-source-and-build).
 
 ## Controls
@@ -71,6 +71,7 @@ To remove: `/plugin uninstall clawd-link@clawd-pet`, then `/plugin marketplace r
 python src\clawd_pet.pyw              # Windows (or double-click 啟動Clawd.bat)
 python3 src/clawd_pet.pyw             # macOS / or double-click 啟動Clawd.command
 python src\clawd_pet.pyw --selftest   # built-in self test; last line should be "selftest errors: 0"
+python -X utf8 tools\monkey.py        # Windows only: about a minute of random clicks and drags on a hidden desktop
 ```
 
 To build `Clawd\Clawd.exe` on Windows: `pip install pyinstaller`, then double-click `打包.bat`. Details are in [docs/09-打包exe.md](docs/09-打包exe.md).
@@ -114,7 +115,7 @@ Clawd is a character created by Anthropic. This is an unofficial fan project: it
 - **互動**：點它、用游標摸它、拎起來、甩、丟出去。連點 10 下它會賭氣；你離開很久回來，它會揮手歡迎。
 - **勿擾（讓我睡）**：睡 30 分、60 分或一直睡。
 - **全螢幕自動躲起來**（遊戲、影片），離開後再回來。
-- **省電**：睡著或閒置時降低更新頻率，筆電拔掉電源時再省一點。
+- **省電**：發呆時約用單核 CPU 的 0.3%，以 90 FPS 走路時約 1.4%（在作者的 Windows 電腦上量的）。睡著或閒置時會降低更新頻率，筆電拔掉電源時再省一點。
 - **Clawd 小屋**：像素風設定視窗（右鍵點 Clawd →「打開 Clawd 小屋」）。可選模式、大小（小／中／大）、開關各種習慣（站視窗、躲游標、跨螢幕、全螢幕躲、彩虹、無重力）、換語言、系統選項（開機啟動、桌面捷徑、FPS…）。
 - **跟 Claude Code 連動（可選插件）**：Claude Code 改檔案時 Clawd 坐下打字、搜尋時拿放大鏡、等你批准時抓抓頭；子代理會變成疊在頭上的小 Clawd。
 - **語言**：繁體中文、簡體中文、English（預設照系統語言）。
@@ -123,7 +124,7 @@ Clawd is a character created by Anthropic. This is an unofficial fan project: it
 ## 下載
 
 - **Windows**：到 [GitHub Releases](../../releases) 下載最新的 `Clawd` zip，解壓縮到任何地方，雙擊 `Clawd.exe`（旁邊的 `_internal` 資料夾要一起放）。第一次開會詢問（可略過）要不要建桌面捷徑、開機自動啟動。
-- **macOS**：目前沒有打包好的 App，要從原始碼執行。需要 Python 3 和 **Tk 8.6 以上**（`brew install python-tk`），再在 Finder 雙擊 `啟動Clawd.command`。不需要任何系統權限。
+- **macOS**：目前沒有打包好的 App，要從原始碼執行。需要 Python 3 和 **Tk 8.6 以上**（`brew install python-tk`），再在 Finder 雙擊 `啟動Clawd.command`。不需要任何系統權限。最近的修改只在 Windows 測過，在 Mac 上遇到問題歡迎開 issue。
 - **從原始碼執行**：見[從原始碼執行與打包](#從原始碼執行與打包)。
 
 ## 操作
@@ -161,6 +162,7 @@ Clawd is a character created by Anthropic. This is an unofficial fan project: it
 python src\clawd_pet.pyw              # Windows（或雙擊 啟動Clawd.bat）
 python3 src/clawd_pet.pyw             # macOS（或雙擊 啟動Clawd.command）
 python src\clawd_pet.pyw --selftest   # 內建自我測試，最後一行要是 "selftest errors: 0"
+python -X utf8 tools\monkey.py        # 只有 Windows：在看不見的桌面上隨機亂點亂拖約一分鐘，找奇怪的問題
 ```
 
 在 Windows 打包 `Clawd\Clawd.exe`：`pip install pyinstaller`，再雙擊 `打包.bat`。細節見 [docs/09-打包exe.md](docs/09-打包exe.md)。
